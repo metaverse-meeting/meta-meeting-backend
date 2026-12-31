@@ -115,6 +115,14 @@
 | POST | /events/current/entry | 내 계정에 초대 코드 등록 | 필요 | E-03 |
 | GET | `/events/current` | 진행 중이거나 다음에 열릴 이벤트 | 불필요 | E-02 |
 
+**POST /auth/email/code**
+
+요청은 `{ "email": "student@university.ac.kr" }`이고 응답의 `data`는 `{ "expiresIn": 300 }`입니다. 인증번호는 이메일로만 보냅니다. 동일한 이메일로 60초 안에 재발송을 요청하면 `EMAIL_CODE_RATE_LIMITED`를 반환합니다.
+
+**POST /auth/email/verify**
+
+요청은 `{ "email": "student@university.ac.kr", "code": "012345" }`이고 응답의 `data`는 `{ "signupToken": "eyJ..." }`입니다. 인증번호는 5분 동안 한 번만 쓸 수 있고, 5회 틀리면 폐기합니다. 재발송 시 기존 번호는 폐기합니다. 가입용 토큰은 10분간 유효하며 인증한 이메일, 학교 도메인, 가입 용도를 담습니다. 등록된 학교명이 있으면 함께 담습니다.
+
 **POST /auth/signup 요청**
 
 ```json
@@ -341,7 +349,9 @@
 | 405 | `METHOD_NOT_ALLOWED` | 지원하지 않는 메서드 (공통) |
 | 500 | `INTERNAL_SERVER_ERROR` | 서버 내부 오류 (공통) |
 | 400 | `INVALID_EMAIL_DOMAIN` | .ac.kr이나 예외 도메인이 아닌 이메일 |
-| 400 | `INVALID_VERIFICATION_CODE` | 인증번호 불일치 또는 만료 |
+| 400 | `INVALID_VERIFICATION_CODE` | 인증번호 불일치, 만료, 사용 완료 또는 오입력 횟수 초과 |
+| 429 | `EMAIL_CODE_RATE_LIMITED` | 같은 이메일로 60초 이내 재발송 요청 |
+| 503 | `EMAIL_DELIVERY_FAILED` | SMTP 서버에서 인증 메일 발송 실패 |
 | 401 | `INVALID_TOKEN` | 토큰 없음 또는 만료 |
 | 403 | `EVENT_NOT_OPEN` | 이벤트 시간이 아님 |
 | 400 | INVALID\_INVITE\_CODE | 없거나 이미 다른 계정이 쓴 초대 코드 |

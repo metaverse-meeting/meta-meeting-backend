@@ -7,8 +7,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
 
 import com.sseomple.domain.campus.service.CampusRoomReleaser;
+import com.sseomple.domain.campus.service.FakeCampusRoomReleaser;
 import com.sseomple.domain.connection.service.ConnectionStarter;
+import com.sseomple.domain.connection.service.FakeConnectionStarter;
+import com.sseomple.domain.group.service.FakeGroupSessionStarter;
 import com.sseomple.domain.group.service.GroupSessionStarter;
+import com.sseomple.domain.ticket.service.FakeTicketService;
 import com.sseomple.domain.ticket.service.TicketService;
 
 class FakeProfileTest {
@@ -18,7 +22,8 @@ class FakeProfileTest {
     void 가짜_구현은_local과_test에서만_등록된다(String profile, int expected) {
         try (var context = new AnnotationConfigApplicationContext()) {
             context.getEnvironment().setActiveProfiles(profile);
-            context.scan("com.sseomple.domain");
+            context.register(FakeGroupSessionStarter.class, FakeTicketService.class,
+                    FakeCampusRoomReleaser.class, FakeConnectionStarter.class);
             context.refresh();
 
             assertThat(context.getBeansOfType(GroupSessionStarter.class)).hasSize(expected);

@@ -20,6 +20,8 @@ public enum ErrorCode {
     // 회원·이벤트
     INVALID_EMAIL_DOMAIN(HttpStatus.BAD_REQUEST, "가입할 수 있는 학교 이메일이 아니에요."),
     INVALID_VERIFICATION_CODE(HttpStatus.BAD_REQUEST, "인증번호가 맞지 않거나 만료되었어요."),
+    EMAIL_CODE_RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "잠시 후에 인증번호를 다시 요청해 주세요."),
+    EMAIL_DELIVERY_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "인증 메일을 보낼 수 없어요. 잠시 후 다시 시도해 주세요."),
     INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "로그인이 필요해요."),
     EVENT_NOT_OPEN(HttpStatus.FORBIDDEN, "지금은 이벤트 시간이 아니에요."),
     INVALID_INVITE_CODE(HttpStatus.BAD_REQUEST, "사용할 수 없는 초대 코드예요."),

@@ -26,6 +26,10 @@ cp .env.example .env
 
 `.env`의 `DB_PASSWORD`와 `DB_ROOT_PASSWORD`를 채웁니다. `.env` 파일은 Git에 포함하지 않습니다.
 
+학교 이메일 인증을 실행하려면 SMTP 접속 정보와 발신 주소(`MAIL_FROM`)를 설정합니다. 로컬 SMTP 수신기로 테스트할 때는 수신기의 호스트와 포트를 지정합니다. 개발 서버에는 Base64로 인코딩한 32바이트 이상의 `SIGNUP_TOKEN_SECRET`을 모든 인스턴스에 동일하게 설정합니다. `local`에서 비워 두면 앱을 재시작할 때 서명키가 바뀝니다.
+
+학교 도메인과 학교명은 소문자 도메인을 키로 `university_email_domains`에 등록합니다. `.ac.kr`은 등록 없이 인증할 수 있으며, 다른 도메인은 등록된 경우에만 허용합니다.
+
 ### 실행
 
 ```bash
