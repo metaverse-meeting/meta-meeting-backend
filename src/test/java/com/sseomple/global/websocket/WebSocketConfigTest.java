@@ -6,6 +6,7 @@ import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -17,6 +18,7 @@ import org.springframework.messaging.simp.stomp.StompFrameHandler;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
@@ -29,6 +31,28 @@ class WebSocketConfigTest {
     int port;
     @Autowired
     SimpMessagingTemplate messagingTemplate;
+
+    @Test
+    void 서버가_10초_간격의_하트비트를_협상한다() throws Exception {
+        ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.initialize();
+        WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
+        client.setTaskScheduler(scheduler);
+        client.setDefaultHeartbeat(new long[] {5_000, 5_000});
+        CompletableFuture<long[]> serverHeartbeat = new CompletableFuture<>();
+
+        StompSession session = client.connectAsync("ws://localhost:" + port + "/ws", new StompSessionHandlerAdapter() {
+            @Override
+            public void afterConnected(StompSession session, StompHeaders connectedHeaders) {
+                serverHeartbeat.complete(connectedHeaders.getHeartbeat());
+            }
+        }).get(5, TimeUnit.SECONDS);
+
+        assertThat(serverHeartbeat.get(5, TimeUnit.SECONDS)).containsExactly(10_000, 10_000);
+        session.disconnect();
+        client.stop();
+        scheduler.shutdown();
+    }
 
     @Test
     void ws로_연결해_공통_이벤트를_받는다() throws Exception {
