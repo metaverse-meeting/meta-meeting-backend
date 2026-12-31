@@ -81,6 +81,38 @@ src/main/java/com/sseomple/
 
 도메인 안은 `controller`, `service`, `repository`, `entity`, `dto`로 나눕니다. 패키지는 필요할 때 만듭니다.
 
+## 🧩 도메인과 담당 영역
+
+기능 ID는 [docs/API-SPEC.md](docs/API-SPEC.md)를 따릅니다. 자세한 역할은 각 도메인의 `package-info.java`에 있습니다.
+
+| 영역 | 도메인 | 맡는 일 | 기능 ID | 담당자 |
+| --- | --- | --- | --- | --- |
+| A 회원 | `user` | 이메일 인증, 회원가입, 로그인, 내 정보 | U-01 ~ U-04 | 미정 |
+| A 회원 | `event` | 이벤트 운영 시간, 초대 코드 | E-01 ~ E-03 | 미정 |
+| A 회원 | `ticket` | 신청권 지급, 차감, 반환 | - | 미정 |
+| A 회원 | `question` | 밸런스 질문 내용 관리 | - | 미정 |
+| A 회원 | `connection` | 연결 의사 확인, 연결 다시 보기 | M-04, M-05 | 미정 |
+| A 회원 | `report` | 신고, 문의 | S-01, S-02 | 미정 |
+| B 광장 | `space` | 입장, 이동, 참가자 표시, 전체 채팅 | P-01 ~ P-04 | shlee811 |
+| B 광장 | `whisper` | 귓속말 요청, 대화, 종료 | W-01 ~ W-03 | shlee811 |
+| B 광장 | `campus` | 캠퍼스 현황, 대기방, 자동 시작 | P-05, G-01 ~ G-03 | shlee811 |
+| C 그룹 대화 | `group` | 그룹 대화 진행, 호감 선택, 이탈 처리 | G-04 ~ G-09, M-01, M-02, S-03 | 미정 |
+| C 그룹 대화 | `pair` | 1:1 음성 대화 | M-03 | 미정 |
+
+## 🔗 도메인 연결
+
+다른 도메인의 기능은 아래 인터페이스로만 부릅니다. 호출하는 코드는 각 기능을 구현할 때 추가합니다.
+
+| 언제 | 부르는 도메인 | 인터페이스 | 제공하는 도메인 |
+| --- | --- | --- | --- |
+| 대기방에 4명이 모였을 때 | `campus` | `GroupSessionStarter.startSession(campusId, userIds)` | `group` |
+| 그룹이 시작되어 `sessionId`를 받았을 때, 4명 각각 | `campus` | `TicketService.useTicket(userId, sessionId)` | `ticket` |
+| 중도 이탈로 그룹이 끝났을 때, 남은 3명 각각 | `group` | `TicketService.refundTicket(userId, sessionId)` | `ticket` |
+| 그룹 대화가 끝났을 때 (이탈 포함) | `group` | `CampusRoomReleaser.releaseRoom(campusId, sessionId)` | `campus` |
+| 1:1 대화가 끝났을 때 | `pair` | `ConnectionStarter.startDecision(pairId)` | `connection` |
+
+`useTicket`, `refundTicket`, `releaseRoom`은 같은 `sessionId`로 여러 번 호출해도 한 번만 처리합니다.
+
 ## 🌿 Git 협업 전략
 
 - `main` : 배포용 브랜치
