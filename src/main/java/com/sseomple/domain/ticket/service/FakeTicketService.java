@@ -1,5 +1,8 @@
 package com.sseomple.domain.ticket.service;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
@@ -11,13 +14,23 @@ import lombok.extern.slf4j.Slf4j;
 @Profile({"local", "test"})
 public class FakeTicketService implements TicketService {
 
+    private final Set<Usage> used = ConcurrentHashMap.newKeySet();
+    private final Set<Usage> refunded = ConcurrentHashMap.newKeySet();
+
     @Override
-    public void useTicket(Long userId) {
-        log.info("[가짜] 신청권 차감: userId={}", userId);
+    public void useTicket(Long userId, Long sessionId) {
+        if (used.add(new Usage(userId, sessionId))) {
+            log.info("[가짜] 신청권 차감: userId={}, sessionId={}", userId, sessionId);
+        }
     }
 
     @Override
-    public void refundTicket(Long userId) {
-        log.info("[가짜] 신청권 반환: userId={}", userId);
+    public void refundTicket(Long userId, Long sessionId) {
+        if (refunded.add(new Usage(userId, sessionId))) {
+            log.info("[가짜] 신청권 반환: userId={}, sessionId={}", userId, sessionId);
+        }
+    }
+
+    private record Usage(Long userId, Long sessionId) {
     }
 }

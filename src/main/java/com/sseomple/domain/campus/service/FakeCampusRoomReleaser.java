@@ -1,5 +1,8 @@
 package com.sseomple.domain.campus.service;
 
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
@@ -11,8 +14,12 @@ import lombok.extern.slf4j.Slf4j;
 @Profile({"local", "test"})
 public class FakeCampusRoomReleaser implements CampusRoomReleaser {
 
+    private final Set<Long> releasedSessions = ConcurrentHashMap.newKeySet();
+
     @Override
-    public void releaseRoom(Long campusId) {
-        log.info("[가짜] 방 비우기: campusId={}", campusId);
+    public void releaseRoom(Long campusId, Long sessionId) {
+        if (releasedSessions.add(sessionId)) {
+            log.info("[가짜] 방 비우기: campusId={}, sessionId={}", campusId, sessionId);
+        }
     }
 }
