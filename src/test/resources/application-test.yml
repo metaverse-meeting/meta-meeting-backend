@@ -1,0 +1,4 @@
+# MySQL과 Redis 접속 정보는 Testcontainers가 넣는다.
+spring:
+  mail:
+    host: localhost
