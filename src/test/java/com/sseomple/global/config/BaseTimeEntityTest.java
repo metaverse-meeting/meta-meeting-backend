@@ -15,6 +15,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 
+import com.sseomple.SseompleApplication;
 import com.sseomple.TestcontainersConfiguration;
 
 import fixture.AuditedEntity;
@@ -42,7 +43,7 @@ class BaseTimeEntityTest {
     }
 
     @TestConfiguration(proxyBeanMethods = false)
-    @EntityScan(basePackageClasses = AuditedEntity.class)
+    @EntityScan(basePackageClasses = {SseompleApplication.class, AuditedEntity.class})
     static class Config {
     }
 }
