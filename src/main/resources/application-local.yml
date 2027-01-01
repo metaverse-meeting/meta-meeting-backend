@@ -16,5 +16,7 @@ spring:
     password: ${MAIL_PASSWORD:}
 
 app:
+  authentication:
+    secure-cookie: false
   cors:
     allowed-origins: http://localhost:5173

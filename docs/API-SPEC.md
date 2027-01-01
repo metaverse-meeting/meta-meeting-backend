@@ -24,7 +24,7 @@
 | ID | 기능 | 규칙 |
 | --- | --- | --- |
 | U-01 | 학교 이메일 인증 | .ac.kr 또는 운영진이 DB에 등록한 예외 도메인 허용. 인증번호 6자리, 5분 유효 (제안) |
-| U-02 | 회원가입 | 만 19세 이상만 가능. 비밀번호, 닉네임, 성별, 생년월일, 학과, MBTI, 아바타, 인스타그램 ID 입력. 한 줄 문구는 선택 (제안) |
+| U-02 | 회원가입 | 만 19세 이상만 가능. 비밀번호, 닉네임, 성별, 생년월일, 학과와 아바타 입력. MBTI와 한 줄 소개는 선택. 인스타그램 ID는 M-04에서 입력 |
 | U-03 | 로그인·로그아웃 | 이메일과 비밀번호 사용 (제안) |
 | U-04 | 내 정보 | 조회, 수정, 탈퇴 (제안) |
 | E-01 | 사전 신청 | 외부 폼으로 접수하고 운영진이 수요와 성비를 보고 참가자 선정. 백엔드 개발 없음 |
@@ -135,12 +135,19 @@
   "major": "경영",
   "mbti": "ENFP",
   "introduction": null,
-  "avatarCode": "bear",
-  "instagramId": "byeol_insta"
+  "avatarCode": "bear"
 }
 ```
 
-학교는 인증한 이메일 도메인으로 서버가 정하므로 요청에 넣지 않습니다.
+학교는 인증한 이메일 도메인으로 서버가 정합니다. 등록된 학교명이 없으면 도메인을 학교 표시값으로 사용합니다. 성공하면 HTTP 201과 `{ "userId": 12 }`를 반환하며, 가입이 완료된 토큰은 다시 사용할 수 없습니다.
+
+닉네임은 공백 없이 2~12자이며, `GET /users/nickname-check`는 `{ "available": true }`를 반환합니다. 비밀번호는 8~72자이며 UTF-8 기준 최대 72바이트입니다. 만 나이는 한국 시간의 오늘과 생년월일로 계산합니다.
+
+**로그인·재발급·로그아웃**
+
+`POST /auth/login`은 `email`과 `password`를 받고, `POST /auth/reissue`는 `refreshToken` 쿠키를 받습니다. 두 요청 모두 `{ "accessToken": "eyJ..." }`와 새 리프레시 쿠키를 반환합니다. 액세스 토큰은 15분, 리프레시 토큰은 발급 후 7일 동안 유효합니다. 재발급에 성공하면 이전 리프레시 토큰을 폐기합니다.
+
+쿠키는 `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth/reissue`를 사용하고 개발 서버에서는 `Secure`를 추가합니다. 브라우저는 로그인과 재발급 요청에 자격 증명 전송을 활성화합니다. 로그아웃은 현재 서버 세션을 폐기하고 쿠키를 만료시킵니다. 탈퇴하면 계정과 모든 로그인 세션을 삭제합니다.
 
 두 초대 코드 API의 요청은 `{ "code": "ABCD1234" }`입니다. 코드를 등록하지 않은 계정은 `/app/spaces/{spaceKey}/enter`에서 `NOT_INVITED` 오류를 받습니다.
 
@@ -157,14 +164,15 @@
     "major": "경영",
     "age": 23,
     "mbti": "ENFP",
-    "introduction": null,
-    "instagramId": "byeol_insta"
+    "introduction": null
   },
   "remainingTickets": 3
 }
 ```
 
-프론트는 광장 접속 전에 이 API로 `userId`, `onboardingCompleted`, `profile.nickname`, `profile.avatarCode`를 확인합니다.
+프론트는 광장 접속 전에 이 API로 `userId`, `onboardingCompleted`, `profile.nickname`, `profile.avatarCode`를 확인합니다. 가입이 완료되면 `onboardingCompleted`는 `true`입니다. 신청권 도메인이 연결되기 전에는 `remainingTickets`에 최초 지급량인 3을 반환합니다.
+
+`PATCH /users/me`는 `nickname`, `major`, `mbti`, `introduction`, `avatarCode` 중 변경할 필드만 받습니다. MBTI와 한 줄 소개를 지울 때는 빈 문자열을 보냅니다. 응답 형식은 `GET /users/me`와 같습니다.
 
 ### 3.3 광장·귓속말
 
@@ -359,6 +367,8 @@
 | 403 | UNDERAGE | 만 19세 미만 |
 | 403 | `NOT_SESSION_MEMBER` | 해당 대화의 참가자가 아님 |
 | 409 | `NICKNAME_DUPLICATED` | 닉네임 중복 |
+| 409 | `EMAIL_DUPLICATED` | 이미 가입한 이메일 |
+| 401 | `INVALID_CREDENTIALS` | 로그인 이메일 또는 비밀번호 불일치 |
 | 409 | `NO_TICKET` | 남은 신청권 없음 |
 | 409 | `CAMPUS_SIDE_FULL` | 내 성별 자리 마감 |
 | 409 | `CAMPUS_NOT_AVAILABLE` | 방 3개가 모두 진행 중이거나 닫힌 캠퍼스 |

@@ -28,6 +28,8 @@ public enum ErrorCode {
     NOT_INVITED(HttpStatus.FORBIDDEN, "초대 코드를 먼저 등록해 주세요."),
     UNDERAGE(HttpStatus.FORBIDDEN, "만 19세 이상만 가입할 수 있어요."),
     NICKNAME_DUPLICATED(HttpStatus.CONFLICT, "이미 사용 중인 닉네임이에요."),
+    EMAIL_DUPLICATED(HttpStatus.CONFLICT, "이미 가입한 이메일이에요."),
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호를 확인해 주세요."),
 
     // 그룹·1:1 대화
     NOT_SESSION_MEMBER(HttpStatus.FORBIDDEN, "이 대화의 참가자가 아니에요."),

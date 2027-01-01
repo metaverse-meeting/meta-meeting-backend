@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -19,10 +21,14 @@ import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 import com.sseomple.IntegrationTest;
+import com.sseomple.domain.user.entity.User;
+import com.sseomple.domain.user.repository.UserRepository;
+import com.sseomple.domain.user.service.UserSessions;
 
 @IntegrationTest
 class WebSocketConfigTest {
@@ -31,6 +37,10 @@ class WebSocketConfigTest {
     int port;
     @Autowired
     SimpMessagingTemplate messagingTemplate;
+    @Autowired
+    UserRepository users;
+    @Autowired
+    UserSessions sessions;
 
     @Test
     void 서버가_10초_간격의_하트비트를_협상한다() throws Exception {
@@ -41,7 +51,8 @@ class WebSocketConfigTest {
         client.setDefaultHeartbeat(new long[] {5_000, 5_000});
         CompletableFuture<long[]> serverHeartbeat = new CompletableFuture<>();
 
-        StompSession session = client.connectAsync("ws://localhost:" + port + "/ws", new StompSessionHandlerAdapter() {
+        StompSession session = client.connectAsync("ws://localhost:" + port + "/ws", new WebSocketHttpHeaders(), authenticatedHeaders(),
+                new StompSessionHandlerAdapter() {
             @Override
             public void afterConnected(StompSession session, StompHeaders connectedHeaders) {
                 serverHeartbeat.complete(connectedHeaders.getHeartbeat());
@@ -57,7 +68,8 @@ class WebSocketConfigTest {
     @Test
     void ws로_연결해_공통_이벤트를_받는다() throws Exception {
         WebSocketStompClient client = new WebSocketStompClient(new StandardWebSocketClient());
-        StompSession session = client.connectAsync("ws://localhost:" + port + "/ws", new StompSessionHandlerAdapter() {
+        StompSession session = client.connectAsync("ws://localhost:" + port + "/ws", new WebSocketHttpHeaders(), authenticatedHeaders(),
+                new StompSessionHandlerAdapter() {
         }).get(5, TimeUnit.SECONDS);
         BlockingQueue<String> received = new LinkedBlockingQueue<>();
         session.subscribe("/topic/test", new StompFrameHandler() {
@@ -84,5 +96,15 @@ class WebSocketConfigTest {
         assertThat(message)
                 .contains("\"type\":\"TEST\"", "\"data\":{\"userId\":12}")
                 .containsPattern("\"sentAt\":\"\\d{4}-\\d{2}-\\d{2}T[\\d:.]+\\+09:00\"");
+    }
+
+    private StompHeaders authenticatedHeaders() {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        User user = users.saveAndFlush(new User("ws-" + suffix + "@campus.ac.kr", "unused", "campus.ac.kr",
+                "테스트대학교", User.Gender.FEMALE, LocalDate.of(2000, 1, 1),
+                "ws" + suffix, "컴퓨터", null, null, "bear"));
+        StompHeaders headers = new StompHeaders();
+        headers.add("Authorization", "Bearer " + sessions.open(user.getId()).accessToken());
+        return headers;
     }
 }
