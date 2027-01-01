@@ -21,7 +21,7 @@ import com.sseomple.TestcontainersConfiguration;
 import fixture.AuditedEntity;
 import jakarta.persistence.EntityManager;
 
-@DataJpaTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
+@DataJpaTest(properties = {"spring.jpa.hibernate.ddl-auto=create-drop", "spring.flyway.enabled=false"})
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
 @Import({TestcontainersConfiguration.class, JpaAuditingConfig.class, BaseTimeEntityTest.Config.class})
