@@ -46,8 +46,10 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/email/code", "/api/v1/auth/email/verify",
-                                "/api/v1/auth/signup", "/api/v1/auth/login", "/api/v1/auth/reissue").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/users/nickname-check").permitAll()
+                                "/api/v1/auth/signup", "/api/v1/auth/login", "/api/v1/auth/reissue",
+                                "/api/v1/invitations/verify").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/nickname-check", "/api/v1/events/current")
+                        .permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(errorResponder)

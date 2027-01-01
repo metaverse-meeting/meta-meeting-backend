@@ -21,13 +21,15 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final CorsProperties corsProperties;
     private final StompAuthChannelInterceptor authInterceptor;
+    private final SpaceEntryGuard entryGuard;
     private final TaskScheduler taskScheduler;
 
     /** 스케줄러는 Spring이 이 설정을 읽어 만드는 빈이라 순환 참조를 피하려고 지연 주입한다. */
     public WebSocketConfig(CorsProperties corsProperties, StompAuthChannelInterceptor authInterceptor,
-            @Lazy @Qualifier("messageBrokerTaskScheduler") TaskScheduler taskScheduler) {
+            SpaceEntryGuard entryGuard, @Lazy @Qualifier("messageBrokerTaskScheduler") TaskScheduler taskScheduler) {
         this.corsProperties = corsProperties;
         this.authInterceptor = authInterceptor;
+        this.entryGuard = entryGuard;
         this.taskScheduler = taskScheduler;
     }
 
@@ -48,6 +50,6 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
-        registration.interceptors(authInterceptor);
+        registration.interceptors(authInterceptor, entryGuard);
     }
 }
