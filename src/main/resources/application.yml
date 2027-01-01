@@ -24,6 +24,9 @@ app:
   email-verification:
     from: ${MAIL_FROM:no-reply@localhost}
     signup-token-secret: ${SIGNUP_TOKEN_SECRET:}
+  authentication:
+    access-token-secret: ${ACCESS_TOKEN_SECRET:}
+    secure-cookie: true
 
 management:
   endpoints:

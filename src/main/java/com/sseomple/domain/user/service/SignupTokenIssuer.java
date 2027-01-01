@@ -17,9 +17,16 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
+import com.sseomple.domain.user.EmailAddress;
+import com.sseomple.global.exception.BusinessException;
+import com.sseomple.global.exception.ErrorCode;
+import com.sseomple.global.security.JwtSigningKeys;
+
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtBuilder;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
 
 @Component
 public class SignupTokenIssuer {
@@ -29,22 +36,13 @@ public class SignupTokenIssuer {
 
     private final SecretKey signingKey;
     private final SecretKey emailCodeKey;
+    private final JwtParser parser;
 
     public SignupTokenIssuer(@Value("${app.email-verification.signup-token-secret:}") String secret,
             Environment environment) {
-        if (secret.isBlank()) {
-            if (!environment.matchesProfiles("local", "test") || environment.matchesProfiles("dev")) {
-                throw new IllegalStateException("SIGNUP_TOKEN_SECRET을 설정해 주세요.");
-            }
-            signingKey = Jwts.SIG.HS256.key().build();
-        } else {
-            byte[] keyBytes = Decoders.BASE64.decode(secret);
-            if (keyBytes.length < 32) {
-                throw new IllegalStateException("SIGNUP_TOKEN_SECRET은 Base64 인코딩 전 32바이트 이상이어야 합니다.");
-            }
-            signingKey = new SecretKeySpec(keyBytes, HMAC_ALGORITHM);
-        }
+        signingKey = JwtSigningKeys.hs256(secret, "SIGNUP_TOKEN_SECRET", environment);
         emailCodeKey = new SecretKeySpec(hmac(signingKey, "sseomple:email-verification-code:v1"), HMAC_ALGORITHM);
+        parser = Jwts.parser().verifyWith(signingKey).requireIssuer("sseomple").require("purpose", "signup").build();
     }
 
     public String issue(String email, String schoolDomain, Optional<String> universityName) {
@@ -59,6 +57,27 @@ public class SignupTokenIssuer {
                 .expiration(Date.from(now.plus(TOKEN_TTL)));
         universityName.ifPresent(name -> token.claim("universityName", name));
         return token.signWith(signingKey, Jwts.SIG.HS256).compact();
+    }
+
+    public VerifiedEmail verify(String token) {
+        try {
+            Claims claims = parser.parseSignedClaims(token).getPayload();
+            String email = claims.getSubject();
+            String schoolDomain = claims.get("schoolDomain", String.class);
+            String tokenId = claims.getId();
+            if (email == null || email.lastIndexOf('@') <= 0 || claims.getExpiration() == null || tokenId == null
+                    || schoolDomain == null || schoolDomain.isBlank()
+                    || !EmailAddress.from(email).domain().equals(schoolDomain)) {
+                throw new BusinessException(ErrorCode.INVALID_TOKEN);
+            }
+            String university = Optional.ofNullable(claims.get("universityName", String.class)).orElse(schoolDomain);
+            return new VerifiedEmail(UUID.fromString(tokenId).toString(), email, schoolDomain, university);
+        } catch (JwtException | IllegalArgumentException e) {
+            throw new BusinessException(ErrorCode.INVALID_TOKEN);
+        }
+    }
+
+    public record VerifiedEmail(String tokenId, String email, String schoolDomain, String university) {
     }
 
     public String emailCodeHash(String email, String code) {

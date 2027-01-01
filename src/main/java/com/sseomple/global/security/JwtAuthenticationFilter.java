@@ -1,21 +1,35 @@
 package com.sseomple.global.security;
 
 import java.io.IOException;
+import java.util.List;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.http.HttpHeaders;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** JWT 인증 확장 지점. 지금은 인증하지 않고 요청을 그대로 넘긴다. */
+import com.sseomple.domain.user.service.UserSessions;
+
+import lombok.RequiredArgsConstructor;
+
+@RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private final UserSessions sessions;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        // TODO: Authorization 헤더의 액세스 토큰을 검증하고 SecurityContext에 인증 정보를 저장한다.
+        sessions.authenticateBearer(request.getHeader(HttpHeaders.AUTHORIZATION)).ifPresent(user -> {
+            var context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, List.of()));
+            SecurityContextHolder.setContext(context);
+        });
         chain.doFilter(request, response);
     }
 }

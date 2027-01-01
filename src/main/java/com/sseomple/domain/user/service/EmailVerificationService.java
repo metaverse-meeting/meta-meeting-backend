@@ -11,6 +11,7 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
+import com.sseomple.domain.user.EmailAddress;
 import com.sseomple.domain.user.entity.UniversityEmailDomain;
 import com.sseomple.domain.user.repository.EmailCodeStore;
 import com.sseomple.domain.user.repository.UniversityEmailDomainRepository;
@@ -69,15 +70,14 @@ public class EmailVerificationService {
     }
 
     private SchoolEmail resolve(String email) {
-        int domainStart = email.lastIndexOf('@') + 1;
-        String domain = email.substring(domainStart).toLowerCase(Locale.ROOT);
+        EmailAddress address = EmailAddress.from(email);
+        String domain = address.domain();
         Optional<String> university = universityDomains.findById(domain)
                 .map(UniversityEmailDomain::getUniversityName);
         if (!domain.endsWith(".ac.kr") && university.isEmpty()) {
             throw new BusinessException(ErrorCode.INVALID_EMAIL_DOMAIN);
         }
-        // 도메인만 정규화하고 학교 메일 서버가 구분할 수 있는 사용자 이름은 그대로 둔다.
-        return new SchoolEmail(email.substring(0, domainStart) + domain, domain, university);
+        return new SchoolEmail(address.value(), domain, university);
     }
 
     private record SchoolEmail(String address, String domain, Optional<String> universityName) {
