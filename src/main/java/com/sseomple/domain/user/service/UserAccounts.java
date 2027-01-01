@@ -12,6 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.sseomple.domain.ticket.service.TicketService;
 import com.sseomple.domain.user.EmailAddress;
 import com.sseomple.domain.user.dto.UserRequests.Login;
 import com.sseomple.domain.user.dto.UserRequests.ProfileUpdate;
@@ -30,22 +31,23 @@ public class UserAccounts {
 
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
     private static final int BCRYPT_PASSWORD_MAX_BYTES = 72;
-    private static final int INITIAL_DAILY_TICKETS = 3;
 
     private final UserRepository users;
     private final UsedSignupTokenRepository usedSignupTokens;
     private final SignupTokenIssuer signupTokens;
     private final PasswordEncoder passwords;
     private final UserSessions sessions;
+    private final TicketService tickets;
     private final String dummyPasswordHash;
 
     public UserAccounts(UserRepository users, UsedSignupTokenRepository usedSignupTokens, SignupTokenIssuer signupTokens,
-            PasswordEncoder passwords, UserSessions sessions) {
+            PasswordEncoder passwords, UserSessions sessions, TicketService tickets) {
         this.users = users;
         this.usedSignupTokens = usedSignupTokens;
         this.signupTokens = signupTokens;
         this.passwords = passwords;
         this.sessions = sessions;
+        this.tickets = tickets;
         this.dummyPasswordHash = passwords.encode("unused-for-sign-in");
     }
 
@@ -139,11 +141,10 @@ public class UserAccounts {
         }
     }
 
-    private static MyInfo response(User user) {
+    private MyInfo response(User user) {
         Profile profile = new Profile(user.getNickname(), user.getAvatarCode(), user.getUniversity(),
                 user.getMajor(), age(user.getBirthDate()), user.getMbti(), user.getIntroduction());
-        // 신청권 도메인 구현 전까지의 초기 잔여량이다.
-        return new MyInfo(user.getId(), true, profile, INITIAL_DAILY_TICKETS);
+        return new MyInfo(user.getId(), true, profile, tickets.remainingTickets(user.getId()));
     }
 
     private static int age(LocalDate birthDate) {
