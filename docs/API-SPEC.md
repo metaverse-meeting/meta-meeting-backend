@@ -112,7 +112,7 @@
 | PATCH | `/users/me` | 내 정보 수정 | 필요 | U-04 |
 | DELETE | `/users/me` | 탈퇴 | 필요 | U-04 |
 | POST | `/invitations/verify` | 초대 코드 확인(가입 전) | 불필요 | E-03 |
-| POST | /events/current/entry | 내 계정에 초대 코드 등록 | 필요 | E-03 |
+| POST | `/events/current/entry` | 내 계정에 초대 코드 등록 | 필요 | E-03 |
 | GET | `/events/current` | 진행 중이거나 다음에 열릴 이벤트 | 불필요 | E-02 |
 
 **POST /auth/email/code**
@@ -149,7 +149,28 @@
 
 쿠키는 `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth/reissue`를 사용하고 개발 서버에서는 `Secure`를 추가합니다. 브라우저는 로그인과 재발급 요청에 자격 증명 전송을 활성화합니다. 로그아웃은 현재 서버 세션을 폐기하고 쿠키를 만료시킵니다. 탈퇴하면 계정과 모든 로그인 세션을 삭제합니다.
 
-두 초대 코드 API의 요청은 `{ "code": "ABCD1234" }`입니다. 코드를 등록하지 않은 계정은 `/app/spaces/{spaceKey}/enter`에서 `NOT_INVITED` 오류를 받습니다.
+**이벤트 조회와 초대 코드 등록**
+
+`GET /events/current`는 진행 중인 이벤트를 먼저 반환합니다. 진행 중인 이벤트가 없으면 가장 가까운 예정 이벤트를 반환하며, 예정 이벤트도 없으면 `404 NOT_FOUND`를 반환합니다. 응답은 한국 시간으로 표시합니다.
+
+```json
+{
+  "eventId": 7,
+  "name": "썸플 모임",
+  "startsAt": "2027-01-15T13:00:00+09:00",
+  "endsAt": "2027-01-15T18:00:00+09:00",
+  "status": "UPCOMING",
+  "openCampusKeys": ["erica", "hufs"]
+}
+```
+
+시간은 시작 시각을 포함하고 종료 시각을 제외합니다. 시간이 겹치면 시작 시각이 가장 늦은 진행 이벤트를 사용합니다. 광장 `plaza`는 행사 시간 동안 열리고, 캠퍼스는 `openCampusKeys`에 있는 항목만 열립니다.
+
+`POST /invitations/verify`와 `POST /events/current/entry`의 요청은 `{ "code": "ABCD1234" }`입니다. 코드는 영문과 숫자 8~32자이며 대소문자를 구별하지 않습니다. 성공 응답의 `data`는 `{ "eventId": 7 }`입니다.
+
+- 확인은 가입 전에 호출할 수 있으며, 종료되지 않은 이벤트의 미등록 코드를 확인합니다. 코드 사용 여부는 확인 요청으로 바뀌지 않습니다.
+- 계정 등록은 로그인 후 진행 중인 이벤트에서만 가능합니다. 코드 하나를 한 계정에 등록하고, 계정마다 이벤트별로 하나만 등록할 수 있습니다. 같은 계정에서 같은 코드를 다시 등록하면 성공 응답을 반환합니다.
+- 공간의 `/app/spaces/{spaceKey}/enter` 요청이 입장 조건을 충족하지 않으면 `/user/queue/errors`로 `ERROR`를 보냅니다. 행사 시간 밖은 `EVENT_NOT_OPEN`, 미등록 계정은 `NOT_INVITED`, 닫힌 캠퍼스는 `CAMPUS_NOT_AVAILABLE`입니다.
 
 **GET /users/me 응답**
 
@@ -362,7 +383,7 @@
 | 503 | `EMAIL_DELIVERY_FAILED` | SMTP 서버에서 인증 메일 발송 실패 |
 | 401 | `INVALID_TOKEN` | 토큰 없음 또는 만료 |
 | 403 | `EVENT_NOT_OPEN` | 이벤트 시간이 아님 |
-| 400 | INVALID\_INVITE\_CODE | 없거나 이미 다른 계정이 쓴 초대 코드 |
+| 400 | `INVALID_INVITE_CODE` | 코드 없음, 만료, 사용 완료, 이벤트 불일치 또는 계정의 두 번째 코드 등록 |
 | 403 | NOT\_INVITED | 초대 코드를 등록하지 않은 계정 |
 | 403 | UNDERAGE | 만 19세 미만 |
 | 403 | `NOT_SESSION_MEMBER` | 해당 대화의 참가자가 아님 |
