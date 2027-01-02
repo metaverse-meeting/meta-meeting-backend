@@ -24,3 +24,8 @@ SET i.nickname = u.nickname;
 
 ALTER TABLE event_invitation_codes
     ADD CONSTRAINT uk_event_nickname UNIQUE (event_id, nickname);
+
+-- V8에서 생성한 기존 방은 소속 행사를 추정하지 않는다. 새 방은 대기방의 행사 ID로 시작한다.
+ALTER TABLE group_sessions
+    ADD event_id BIGINT,
+    ADD CONSTRAINT fk_group_sessions_event FOREIGN KEY (event_id) REFERENCES events (id);

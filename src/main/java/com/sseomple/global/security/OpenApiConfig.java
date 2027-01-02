@@ -54,6 +54,7 @@ public class OpenApiConfig {
                     case "/api/v1/events/current/entry/microphone" -> new int[]{403};
                     case "/api/v1/users/me" -> method == HttpMethod.PATCH ? new int[]{409} : new int[0];
                     case "/api/v1/pair-sessions/{pairId}/decision" -> new int[]{403, 404, 409};
+                    case "/api/v1/group-sessions/{sessionId}" -> new int[]{403, 404};
                     case "/api/v1/reports" -> new int[]{404};
                     default -> new int[0];
                 };

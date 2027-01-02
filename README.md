@@ -98,7 +98,7 @@ MySQL과 Redis를 Testcontainers로 띄우므로 Docker가 켜져 있어야 합�
 
 | 프로필 | 용도 |
 | --- | --- |
-| `local` | 로컬 개발. `.env`를 읽고, 도메인 연결 인터페이스는 가짜 구현을 사용 |
+| `local` | 로컬 개발. `.env`를 읽고, 아직 구현되지 않은 도메인 연결 인터페이스는 가짜 구현을 사용 |
 | `dev` | 개발 서버. 접속 정보를 모두 환경변수로 받음 |
 | `test` | 자동 테스트. 가짜 구현을 사용 |
 
@@ -161,6 +161,7 @@ src/main/java/com/sseomple/
 | 중도 이탈로 그룹이 끝났을 때, 남은 3명 각각 | `group` | `TicketService.refundTicket(userId, sessionId)` | `ticket` |
 | 그룹 대화가 끝났을 때 (이탈 포함) | `group` | `CampusRoomReleaser.releaseRoom(campusId, sessionId)` | `campus` |
 | 1:1 대화가 끝났을 때 | `pair` | `ConnectionStarter.startDecision(pairId, eventId, userId, otherUserId)` | `connection` |
+| 그룹 참가자의 프로필을 보여줄 때 | `group` | `UserAccounts.profiles(userIds)` | `user` |
 
 연결 의사 확인을 시작하면 반환된 한국 시간 마감 시각을 1:1 대화 상태에 사용합니다. 같은 대화로 호출을 재시도하면 처음 등록한 마감 시각을 반환합니다.
 

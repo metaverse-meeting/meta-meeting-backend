@@ -4,7 +4,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.Period;
 import java.time.ZoneId;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.context.ApplicationEventPublisher;
@@ -21,6 +24,7 @@ import com.sseomple.domain.user.dto.UserRequests.OnboardingProfile;
 import com.sseomple.domain.user.dto.UserRequests.ProfileUpdate;
 import com.sseomple.domain.user.dto.UserRequests.Signup;
 import com.sseomple.domain.user.dto.UserResponses.MyInfo;
+import com.sseomple.domain.user.dto.UserResponses.MyProfile;
 import com.sseomple.domain.user.dto.UserResponses.Profile;
 import com.sseomple.domain.user.dto.UserResponses.SignupResult;
 import com.sseomple.domain.user.entity.User;
@@ -128,6 +132,12 @@ public class UserAccounts {
         return response(findUser(userId));
     }
 
+    /** 여러 회원의 프로필을 한 번에 조회한다. 없는 회원은 결과에서 빠진다. */
+    @Transactional(readOnly = true)
+    public Map<Long, Profile> profiles(Collection<Long> userIds) {
+        return users.findAllById(userIds).stream().collect(Collectors.toMap(User::getId, UserAccounts::profile));
+    }
+
     @Transactional
     public MyInfo updateProfile(Long userId, ProfileUpdate request) {
         User user = users.findLockedById(userId).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
@@ -184,11 +194,18 @@ public class UserAccounts {
     }
 
     private MyInfo response(User user) {
-        int age = user.getBirthDate() == null ? user.getReportedAge() : age(user.getBirthDate());
-        Profile profile = new Profile(user.getNickname(), user.getAvatarCode(), user.getUniversity(),
-                user.getMajor(), age, user.getMbti(), user.getIntroduction(),
-                user.getGender().getValue(), user.getIdeal());
+        var profile = new MyProfile(user.getNickname(), user.getAvatarCode(), user.getUniversity(), user.getMajor(),
+                age(user), user.getMbti(), user.getIntroduction(), user.getGender().getValue(), user.getIdeal());
         return new MyInfo(user.getId(), true, profile, tickets.remainingTickets(user.getId()));
+    }
+
+    private static Profile profile(User user) {
+        return new Profile(user.getNickname(), user.getAvatarCode(), user.getUniversity(), user.getMajor(),
+                age(user), user.getMbti(), user.getIntroduction());
+    }
+
+    private static int age(User user) {
+        return user.getBirthDate() == null ? user.getReportedAge() : age(user.getBirthDate());
     }
 
     private static int age(LocalDate birthDate) {

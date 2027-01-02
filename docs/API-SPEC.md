@@ -10,7 +10,7 @@
 
 * **신청권:** 모든 회원에게 한국 시간 자정 기준으로 하루 3회 무료로 지급합니다. 1차에서는 유료 판매를 하지 않습니다.
 * **중도 이탈:** 그룹 대화 중 30초 안에 재접속하지 않으면 그룹을 종료합니다. 남은 3명에게만 신청권을 돌려줍니다.
-* **실시간 상태:** Redis에 저장합니다.
+* **실시간 상태:** Redis에 저장합니다. 그룹 대화의 단계는 신청권 차감과 함께 취소할 수 있도록 MySQL에 저장합니다.
 * **귓속말 신고:** 신고할 때만 신고자 화면에 남은 대화를 함께 제출합니다. 조작될 수 있어 참고 자료로만 씁니다.
 
 - **신청·입장:** 신청은 외부 폼으로 받고 운영진이 참가자를 선정합니다. 선정된 사람은 초대 코드로 입장합니다.
@@ -336,6 +336,8 @@
 }
 ```
 
+`round`는 자기소개에서 0입니다. `campus.name`, `campus.place`, `talkEndsAt`, `question`, `firstSpeakerId`, `members[].answer`는 해당 기능을 구현할 때 추가합니다.
+
 `stage`는 `INTRO`(2분), `TALK`(5분씩 3회), `PICK`, `ENDED` 순서로 바뀝니다. 시안의 진행 막대 5칸은 `INTRO`, `TALK` 1\~3회, `PICK`에 대응합니다.
 
 이탈로 끝나면 서버는 `MEMBER_LEFT`에 이어 `STAGE_CHANGED`를 보냅니다. 이때 `stage`는 `ENDED`, `endReason`은 `MEMBER_LEFT`이고, 남은 3명의 신청권은 서버가 자동으로 돌려줍니다. 직접 퇴장한 경우에는 30초를 기다리지 않고 바로 종료합니다.
@@ -470,7 +472,7 @@
 
 공간 입장 검사가 성공하면 서버가 내부 메시지 헤더 `eventId`를 설정합니다. 캠퍼스는 신청 시 `EventAdmissions.requireGroupEntry(userId, campusKey)`가 반환한 행사 ID를 대기방에 저장하고 `GroupSessionStarter.startSession(eventId, campusId, userIds)`에 전달합니다. 그룹과 1:1은 그 ID를 유지해 `ConnectionStarter.startDecision`에 넘깁니다.
 
-그룹 및 1:1 토픽은 구독 시점과 메시지를 전달하는 시점에 `ConversationMembership.includes`로 참가자를 확인합니다. 대화 도메인이 해당 인터페이스를 구현해야 구독할 수 있습니다. 소켓 종료 처리는 Spring 단일 브로커 인스턴스 기준입니다.
+그룹 및 1:1 토픽은 구독 시점과 메시지를 전달하는 시점에 `ConversationMembership.includes`로 참가자를 확인합니다. 그룹은 진행 중인 방의 실제 참가자만 허용합니다. 1:1 토픽은 해당 도메인의 참가자 판정이 연결될 때까지 차단합니다. 소켓 종료 처리는 Spring 단일 브로커 인스턴스 기준입니다.
 
 연결 주소는 `/ws`이고, `CONNECT` 헤더에 `Authorization: Bearer {accessToken}`을 넣습니다. 클라이언트는 `/app/` 경로로 보내고 `/topic/` 또는 `/user/queue/` 아래의 명시적인 경로를 구독합니다. 음성은 STOMP가 아니라 LiveKit(WebRTC)으로 오갑니다.
 
