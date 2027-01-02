@@ -46,7 +46,7 @@ public class GroupSessions implements GroupSessionStarter {
         if (userIds.size() != MEMBER_COUNT || memberIds.size() != MEMBER_COUNT) {
             throw new IllegalArgumentException("그룹 대화는 서로 다른 4명으로 시작해야 합니다.");
         }
-        // shortcut: 동시에 시작되는 두 방의 중복 참가는 거르지 못한다. campus가 중복 대기를 막지 않으면 보완한다.
+        // shortcut: 이 트랜잭션의 첫 조회 뒤에 커밋된 방은 보이지 않는다. campus가 중복 시작을 막지 않으면 보완한다.
         if (sessions.existsActiveWithAnyMember(memberIds)) {
             throw new BusinessException(ErrorCode.ALREADY_IN_SESSION);
         }
