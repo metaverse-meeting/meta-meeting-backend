@@ -327,10 +327,18 @@
 | --- | --- | --- | --- |
 | GET | `/pair-sessions/{pairId}` | 1:1 대화 상태 조회 | M-03 |
 | POST | `/pair-sessions/{pairId}/voice-token` | 음성 방 입장 토큰 | M-03 |
-| PUT | `/pair-sessions/{pairId}/decision` | 연결 의사 제출 `{ "connect": true }` | M-04 |
+| PUT | `/pair-sessions/{pairId}/decision` | 연결 의사와 동의 시 본인 인스타그램 ID 제출 | M-04 |
 | GET | `/connections` | 연결된 상대와 인스타그램 ID | M-05 |
 
+**PUT /pair-sessions/{pairId}/decision 요청**
+
+동의하면 `{ "connect": true, "instagramId": "namu_insta" }`를 보냅니다. ID는 영문, 숫자, 마침표, 밑줄로 1~30자이며 앞의 `@`는 제거해 저장합니다. 거절할 때는 `{ "connect": false }`를 보냅니다.
+
+1:1 대화 종료 뒤 참가자마다 60초 안에 한 번 제출할 수 있습니다. 접수 응답의 `data`는 `null`입니다. 두 사람이 응답했거나 시간이 다 되면 결과를 본인 알림으로 보냅니다. 미참가자는 `403 NOT_SESSION_MEMBER`, 중복·시간 초과 제출은 `409 STAGE_CLOSED`입니다.
+
 **GET /connections 응답**
+
+서로 동의한 상대만 조회됩니다. `expiresAt`은 해당 행사의 종료 시각에 24시간을 더한 한국 시각이며, 이 시각이 되면 목록에서 빠집니다.
 
 ```json
 [
@@ -350,6 +358,10 @@
 | POST | `/reports` | 신고 | S-01 |
 | POST | `/inquiries` | 문의 | S-02 |
 
+두 API 모두 로그인한 회원의 계정으로 접수합니다. 성공하면 HTTP `201`과 함께 `data`에 신고는 `{ "reportId": 123 }`, 문의는 `{ "inquiryId": 456 }`을 반환합니다.
+
+**POST /reports 요청**
+
 ```json
 {
   "targetUserId": 34,
@@ -360,9 +372,9 @@
 }
 ```
 
-`context`는 `PLAZA_CHAT`, `WHISPER`, `GROUP`, `PAIR` 중 하나입니다.
+`targetUserId`는 본인을 제외한 회원 ID입니다. `context`는 `PLAZA_CHAT`, `WHISPER`, `GROUP`, `PAIR` 중 하나입니다. `contextId`에는 해당 채팅 글 또는 대화의 ID를 문자열로 보냅니다(최대 64자). `reason`은 필수이며 최대 50자, `detail`은 선택이며 최대 1,000자입니다. 존재하지 않는 대상은 `404 NOT_FOUND`, 자기 신고와 잘못된 입력은 `400 INVALID_INPUT`입니다.
 
-`WHISPER` 신고에만 `transcript`를 추가합니다.
+`WHISPER` 신고에만 `transcript`가 필요합니다. 제출 전에 “현재 화면에 남은 귓속말이 신고와 함께 전송됩니다.”라고 안내합니다. 신고자와 대상의 메시지를 화면 순서대로 1~100개 보냅니다. 각 메시지에 발신자 ID, 본문(최대 300자), 시간대가 포함된 전송 시각을 담습니다. 운영진은 신고자가 제출한 대화를 참고 자료로 사용합니다.
 
 ```json
 {
@@ -376,6 +388,14 @@
   ]
 }
 ```
+
+**POST /inquiries 요청**
+
+```json
+{ "content": "신청권 사용 내역을 확인하고 싶습니다." }
+```
+
+`content`에는 공백 외 문자를 포함해 최대 2,000자까지 입력할 수 있습니다.
 
 ### 3.7 주요 오류 코드
 
@@ -409,7 +429,7 @@
 
 ## 4. API 명세서: WebSocket(STOMP)
 
-연결 주소는 `/ws`이고, `CONNECT` 헤더에 `Authorization: Bearer {accessToken}`을 넣습니다. 음성은 STOMP가 아니라 LiveKit(WebRTC)으로 오갑니다.
+연결 주소는 `/ws`이고, `CONNECT` 헤더에 `Authorization: Bearer {accessToken}`을 넣습니다. 클라이언트는 `/app/` 경로로 보내고 `/topic/` 또는 `/user/queue/` 아래의 명시적인 경로를 구독합니다. 음성은 STOMP가 아니라 LiveKit(WebRTC)으로 오갑니다.
 
 ### 4.1 보내기
 
@@ -517,7 +537,7 @@
 { "type": "PICK_RESULT", "data": { "matched": false } }
 ```
 
-`CONNECTION_RESULT`도 같은 방식입니다. 연결되지 않으면 `connected: false`만 보내고 이유는 담지 않습니다.
+**CONNECTION_RESULT**는 `/user/queue/notifications`로 두 참가자에게 각각 전송합니다. 서로 동의한 경우 `data`는 `{ "connected": true, "instagramId": "namu_insta", "expiresAt": "2027-01-01T23:59:59+09:00" }`처럼 상대의 ID를 담습니다. 이외의 경우 `data`는 `{ "connected": false }`입니다.
 
 ### 4.4 입장·공간 이동·복구 순서
 
