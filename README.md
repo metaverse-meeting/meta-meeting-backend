@@ -151,7 +151,9 @@ src/main/java/com/sseomple/
 | 그룹 회차에 쓸 질문 후보와 내용을 읽을 때 | `group` | `QuestionCatalog.selectableQuestionIds()`, `QuestionCatalog.getQuestion(questionId)` | `question` |
 | 중도 이탈로 그룹이 끝났을 때, 남은 3명 각각 | `group` | `TicketService.refundTicket(userId, sessionId)` | `ticket` |
 | 그룹 대화가 끝났을 때 (이탈 포함) | `group` | `CampusRoomReleaser.releaseRoom(campusId, sessionId)` | `campus` |
-| 1:1 대화가 끝났을 때 | `pair` | `ConnectionStarter.startDecision(pairId)` | `connection` |
+| 1:1 대화가 끝났을 때 | `pair` | `ConnectionStarter.startDecision(pairId, eventId, userId, otherUserId)` | `connection` |
+
+연결 의사 확인을 시작하면 반환된 한국 시간 마감 시각을 1:1 대화 상태에 사용합니다. 같은 대화로 호출을 재시도하면 처음 등록한 마감 시각을 반환합니다.
 
 신청권은 한국 시간 자정에 3회로 갱신됩니다. `useTicket`과 `refundTicket`은 사용자와 세션 조합마다 한 번씩 처리합니다. `releaseRoom`도 같은 세션으로 여러 번 호출해도 한 번만 처리합니다.
 

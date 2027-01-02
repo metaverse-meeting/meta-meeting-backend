@@ -29,8 +29,26 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
             headers.setUser(sessions.authenticateBearer(headers.getFirstNativeHeader(HttpHeaders.AUTHORIZATION))
                     .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN)));
         }
-        // TODO: 그룹·1:1 대화 경로는 SUBSCRIBE할 때 참가자인지 확인한다.
-        // TODO: /topic, /queue로 직접 SEND하는 메시지를 막는다. 클라이언트는 /app으로만 보낸다.
+        if (headers != null) {
+            validateDestination(headers);
+        }
         return message;
+    }
+
+    private static void validateDestination(StompHeaderAccessor headers) {
+        String destination = headers.getDestination();
+        if (headers.getCommand() == StompCommand.SEND && (destination == null || !destination.startsWith("/app/"))) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        // /queue의 실제 구독 주소는 사용자별 목적지를 해석할 때 서버가 만든다.
+        if (headers.getCommand() == StompCommand.SUBSCRIBE && !canSubscribe(destination)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        // TODO: 그룹·1:1 대화 경로는 SUBSCRIBE할 때 참가자인지 확인한다.
+    }
+
+    private static boolean canSubscribe(String destination) {
+        return destination != null && (destination.startsWith("/user/queue/") || destination.startsWith("/topic/"))
+                && destination.chars().noneMatch(ch -> ch == '*' || ch == '?' || ch == '{' || ch == '}');
     }
 }

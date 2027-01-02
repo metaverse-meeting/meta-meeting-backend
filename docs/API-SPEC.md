@@ -325,10 +325,18 @@
 | --- | --- | --- | --- |
 | GET | `/pair-sessions/{pairId}` | 1:1 대화 상태 조회 | M-03 |
 | POST | `/pair-sessions/{pairId}/voice-token` | 음성 방 입장 토큰 | M-03 |
-| PUT | `/pair-sessions/{pairId}/decision` | 연결 의사 제출 `{ "connect": true }` | M-04 |
+| PUT | `/pair-sessions/{pairId}/decision` | 연결 의사와 동의 시 본인 인스타그램 ID 제출 | M-04 |
 | GET | `/connections` | 연결된 상대와 인스타그램 ID | M-05 |
 
+**PUT /pair-sessions/{pairId}/decision 요청**
+
+동의하면 `{ "connect": true, "instagramId": "namu_insta" }`를 보냅니다. ID는 영문, 숫자, 마침표, 밑줄로 1~30자이며 앞의 `@`는 제거해 저장합니다. 거절할 때는 `{ "connect": false }`를 보냅니다.
+
+1:1 대화 종료 뒤 참가자마다 60초 안에 한 번 제출할 수 있습니다. 접수 응답의 `data`는 `null`입니다. 두 사람이 응답했거나 시간이 다 되면 결과를 본인 알림으로 보냅니다. 미참가자는 `403 NOT_SESSION_MEMBER`, 중복·시간 초과 제출은 `409 STAGE_CLOSED`입니다.
+
 **GET /connections 응답**
+
+서로 동의한 상대만 조회됩니다. `expiresAt`은 해당 행사의 종료 시각에 24시간을 더한 한국 시각이며, 이 시각이 되면 목록에서 빠집니다.
 
 ```json
 [
@@ -407,7 +415,7 @@
 
 ## 4. API 명세서: WebSocket(STOMP)
 
-연결 주소는 `/ws`이고, `CONNECT` 헤더에 `Authorization: Bearer {accessToken}`을 넣습니다. 음성은 STOMP가 아니라 LiveKit(WebRTC)으로 오갑니다.
+연결 주소는 `/ws`이고, `CONNECT` 헤더에 `Authorization: Bearer {accessToken}`을 넣습니다. 클라이언트는 `/app/` 경로로 보내고 `/topic/` 또는 `/user/queue/` 아래의 명시적인 경로를 구독합니다. 음성은 STOMP가 아니라 LiveKit(WebRTC)으로 오갑니다.
 
 ### 4.1 보내기
 
@@ -515,7 +523,7 @@
 { "type": "PICK_RESULT", "data": { "matched": false } }
 ```
 
-`CONNECTION_RESULT`도 같은 방식입니다. 연결되지 않으면 `connected: false`만 보내고 이유는 담지 않습니다.
+**CONNECTION_RESULT**는 `/user/queue/notifications`로 두 참가자에게 각각 전송합니다. 서로 동의한 경우 `data`는 `{ "connected": true, "instagramId": "namu_insta", "expiresAt": "2027-01-01T23:59:59+09:00" }`처럼 상대의 ID를 담습니다. 이외의 경우 `data`는 `{ "connected": false }`입니다.
 
 ### 4.4 입장·공간 이동·복구 순서
 
