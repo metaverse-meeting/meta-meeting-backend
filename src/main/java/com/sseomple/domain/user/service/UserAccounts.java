@@ -4,7 +4,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.Period;
 import java.time.ZoneId;
+import java.util.Collection;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -99,6 +102,12 @@ public class UserAccounts {
         return response(findUser(userId));
     }
 
+    /** 여러 회원의 프로필을 한 번에 조회한다. 없는 회원은 결과에서 빠진다. */
+    @Transactional(readOnly = true)
+    public Map<Long, Profile> profiles(Collection<Long> userIds) {
+        return users.findAllById(userIds).stream().collect(Collectors.toMap(User::getId, UserAccounts::profile));
+    }
+
     @Transactional
     public MyInfo updateProfile(Long userId, ProfileUpdate request) {
         User user = findUser(userId);
@@ -142,9 +151,12 @@ public class UserAccounts {
     }
 
     private MyInfo response(User user) {
-        Profile profile = new Profile(user.getNickname(), user.getAvatarCode(), user.getUniversity(),
-                user.getMajor(), age(user.getBirthDate()), user.getMbti(), user.getIntroduction());
-        return new MyInfo(user.getId(), true, profile, tickets.remainingTickets(user.getId()));
+        return new MyInfo(user.getId(), true, profile(user), tickets.remainingTickets(user.getId()));
+    }
+
+    private static Profile profile(User user) {
+        return new Profile(user.getNickname(), user.getAvatarCode(), user.getUniversity(), user.getMajor(),
+                age(user.getBirthDate()), user.getMbti(), user.getIntroduction());
     }
 
     private static int age(LocalDate birthDate) {
