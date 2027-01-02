@@ -42,6 +42,13 @@ public class Event {
     @Column(nullable = false)
     private LocalDateTime endsAt;
 
+    @JdbcTypeCode(SqlTypes.LOCAL_DATE_TIME)
+    private LocalDateTime entryClosesAt;
+
+    public LocalDateTime entryDeadline() {
+        return entryClosesAt == null ? endsAt : entryClosesAt;
+    }
+
     @ElementCollection
     @CollectionTable(name = "event_open_campuses", joinColumns = @JoinColumn(name = "event_id"))
     @Column(name = "campus_key", nullable = false, length = 20)

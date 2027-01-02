@@ -21,9 +21,10 @@ import com.sseomple.domain.user.dto.UserResponses.Profile;
 import com.sseomple.domain.user.service.UserAccounts;
 import com.sseomple.global.exception.BusinessException;
 import com.sseomple.global.exception.ErrorCode;
+import com.sseomple.global.websocket.ConversationMembership;
 
 @Service
-public class GroupSessions implements GroupSessionStarter {
+public class GroupSessions implements GroupSessionStarter, ConversationMembership {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final int MEMBER_COUNT = 4;
@@ -41,7 +42,7 @@ public class GroupSessions implements GroupSessionStarter {
 
     @Override
     @Transactional
-    public Long startSession(Long campusId, List<Long> userIds) {
+    public Long startSession(long eventId, Long campusId, List<Long> userIds) {
         Set<Long> memberIds = new HashSet<>(userIds);
         if (userIds.size() != MEMBER_COUNT || memberIds.size() != MEMBER_COUNT) {
             throw new IllegalArgumentException("그룹 대화는 서로 다른 4명으로 시작해야 합니다.");
@@ -51,7 +52,13 @@ public class GroupSessions implements GroupSessionStarter {
             throw new BusinessException(ErrorCode.ALREADY_IN_SESSION);
         }
         LocalDateTime introEndsAt = LocalDateTime.now(SEOUL).plus(introDuration);
-        return sessions.saveAndFlush(new GroupSession(campusId, memberIds, introEndsAt)).getId();
+        return sessions.saveAndFlush(new GroupSession(eventId, campusId, memberIds, introEndsAt)).getId();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean includes(Kind kind, long conversationId, long userId) {
+        return kind == Kind.GROUP && sessions.isActiveMember(conversationId, userId);
     }
 
     @Transactional(readOnly = true)

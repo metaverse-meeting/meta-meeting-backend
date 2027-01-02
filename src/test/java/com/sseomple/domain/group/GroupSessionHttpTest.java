@@ -51,21 +51,29 @@ class GroupSessionHttpTest {
     private String outsiderToken;
     private Long sessionId;
 
+    private long eventId;
+
     @BeforeEach
     void startRoom() throws Exception {
+        jdbc.update("""
+                INSERT INTO events (name, starts_at, ends_at)
+                VALUES ('GroupSessionHttpTest', NOW(6), TIMESTAMPADD(HOUR, 1, NOW(6)))
+                """);
+        eventId = jdbc.queryForObject("SELECT id FROM events WHERE name = 'GroupSessionHttpTest'", Long.class);
         for (int i = 1; i <= 4; i++) {
             memberIds.add(signup("talk" + i, i == 1 ? "ISFJ" : null));
             memberTokens.add(login("talk" + i));
         }
-        signup("outsider", null);
-        outsiderToken = login("outsider");
-        sessionId = starter.startSession(7L, memberIds);
+        signup("roomGuest", null);
+        outsiderToken = login("roomGuest");
+        sessionId = starter.startSession(eventId, 7L, memberIds);
     }
 
     @AfterEach
     void clear() {
         jdbc.update("DELETE FROM group_sessions");
-        jdbc.update("DELETE FROM users WHERE nickname LIKE 'talk_' OR nickname = 'outsider'");
+        jdbc.update("DELETE FROM events WHERE id = ?", eventId);
+        jdbc.update("DELETE FROM users WHERE nickname LIKE 'talk_' OR nickname = 'roomGuest'");
     }
 
     @Test
@@ -89,6 +97,16 @@ class GroupSessionHttpTest {
             assertThat(first.path("mbti").asString()).isEqualTo("ISFJ");
             assertThat(room.path("members").get(1).path("mbti").isNull()).isTrue();
         }
+    }
+
+    @Test
+    void 생년월일이_없는_학교_인증_회원은_입력한_만_나이로_표시한다() throws Exception {
+        jdbc.update("UPDATE users SET password_hash = NULL, birth_date = NULL, reported_age = 23 WHERE id = ?",
+                memberIds.getFirst());
+        var member = data(get(ROOMS + sessionId, memberTokens.getFirst()), 200).path("members").get(0);
+        assertThat(member.path("age").asInt()).isEqualTo(23);
+        assertThat(member.has("gender")).isFalse();
+        assertThat(member.has("email")).isFalse();
     }
 
     @Test

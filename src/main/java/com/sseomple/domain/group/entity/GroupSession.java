@@ -35,6 +35,9 @@ public class GroupSession extends BaseTimeEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(updatable = false)
+    private Long eventId;
+
     @Column(nullable = false, updatable = false)
     private Long campusId;
 
@@ -56,7 +59,8 @@ public class GroupSession extends BaseTimeEntity {
     @Column(name = "user_id", nullable = false)
     private Set<Long> memberIds = new HashSet<>();
 
-    public GroupSession(Long campusId, Set<Long> memberIds, LocalDateTime introEndsAt) {
+    public GroupSession(long eventId, Long campusId, Set<Long> memberIds, LocalDateTime introEndsAt) {
+        this.eventId = eventId;
         this.campusId = campusId;
         this.memberIds.addAll(memberIds);
         this.stage = GroupStage.INTRO;

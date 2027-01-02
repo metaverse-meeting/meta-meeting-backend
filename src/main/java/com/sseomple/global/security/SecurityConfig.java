@@ -32,6 +32,14 @@ public class SecurityConfig {
             "/ws"
     };
 
+    static final String[] PUBLIC_POST = {
+            "/api/v1/auth/email/code", "/api/v1/auth/email/verify", "/api/v1/auth/onboarding",
+            "/api/v1/auth/signup", "/api/v1/auth/login", "/api/v1/auth/reissue", "/api/v1/invitations/verify"
+    };
+    static final String[] PUBLIC_GET = {
+            "/api/v1/users/nickname-check", "/api/v1/events/current", "/api/v1/auth/email/schools"
+    };
+
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityErrorResponder errorResponder,
             UserSessions sessions) {
@@ -45,11 +53,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/email/code", "/api/v1/auth/email/verify",
-                                "/api/v1/auth/signup", "/api/v1/auth/login", "/api/v1/auth/reissue",
-                                "/api/v1/invitations/verify").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/users/nickname-check", "/api/v1/events/current")
-                        .permitAll()
+                        .requestMatchers(HttpMethod.POST, PUBLIC_POST).permitAll()
+                        .requestMatchers(HttpMethod.GET, PUBLIC_GET).permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint(errorResponder)

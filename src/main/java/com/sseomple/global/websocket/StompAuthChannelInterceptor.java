@@ -20,14 +20,21 @@ import lombok.RequiredArgsConstructor;
 public class StompAuthChannelInterceptor implements ChannelInterceptor {
 
     private final UserSessions sessions;
+    private final AuthenticatedSockets sockets;
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor headers = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
         if (headers != null && (headers.getCommand() == StompCommand.CONNECT
                 || headers.getCommand() == StompCommand.STOMP)) {
-            headers.setUser(sessions.authenticateBearer(headers.getFirstNativeHeader(HttpHeaders.AUTHORIZATION))
-                    .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN)));
+            var user = sessions.authenticateBearer(headers.getFirstNativeHeader(HttpHeaders.AUTHORIZATION))
+                    .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
+            sockets.bind(headers.getSessionId(), user);
+            // 인증 조회와 연결 등록 사이에 로그아웃·탈퇴가 커밋되었을 수도 있다.
+            if (!sessions.isActive(user)) {
+                throw new BusinessException(ErrorCode.INVALID_TOKEN);
+            }
+            headers.setUser(user);
         }
         if (headers != null) {
             validateDestination(headers);
@@ -44,7 +51,6 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         if (headers.getCommand() == StompCommand.SUBSCRIBE && !canSubscribe(destination)) {
             throw new BusinessException(ErrorCode.FORBIDDEN);
         }
-        // TODO: 그룹·1:1 대화 경로는 SUBSCRIBE할 때 참가자인지 확인한다.
     }
 
     private static boolean canSubscribe(String destination) {

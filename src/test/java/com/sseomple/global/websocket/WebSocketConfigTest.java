@@ -28,6 +28,7 @@ import org.springframework.web.socket.messaging.WebSocketStompClient;
 import com.sseomple.IntegrationTest;
 import com.sseomple.domain.user.entity.User;
 import com.sseomple.domain.user.repository.UserRepository;
+import com.sseomple.domain.user.service.UserAccounts;
 import com.sseomple.domain.user.service.UserSessions;
 
 @IntegrationTest
@@ -41,6 +42,8 @@ class WebSocketConfigTest {
     UserRepository users;
     @Autowired
     UserSessions sessions;
+    @Autowired
+    UserAccounts accounts;
 
     @Test
     void 서버가_10초_간격의_하트비트를_협상한다() throws Exception {
@@ -96,6 +99,41 @@ class WebSocketConfigTest {
         assertThat(message)
                 .contains("\"type\":\"TEST\"", "\"data\":{\"userId\":12}")
                 .containsPattern("\"sentAt\":\"\\d{4}-\\d{2}-\\d{2}T[\\d:.]+\\+09:00\"");
+    }
+
+    @Test
+    void 로그아웃은_같은_로그인의_모든_탭을_닫고_탈퇴는_다른_기기도_닫는다() throws Exception {
+        var client = new WebSocketStompClient(new StandardWebSocketClient());
+        var headers = authenticatedHeaders();
+        var principal = sessions.authenticateBearer(headers.getFirst("Authorization")).orElseThrow();
+        var other = new StompHeaders();
+        other.add("Authorization", "Bearer " + sessions.open(principal.userId()).accessToken());
+        try {
+            var tab1 = closedWhenDisconnected(client, headers);
+            var tab2 = closedWhenDisconnected(client, headers);
+            var device = closedWhenDisconnected(client, other);
+            sessions.close(principal);
+            assertThat(tab1.get(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(tab2.get(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(device.isDone()).isFalse();
+            accounts.withdraw(principal.userId());
+            assertThat(device.get(5, TimeUnit.SECONDS)).isTrue();
+        } finally {
+            client.stop();
+        }
+    }
+
+    private CompletableFuture<Boolean> closedWhenDisconnected(WebSocketStompClient client, StompHeaders headers)
+            throws Exception {
+        var result = new CompletableFuture<Boolean>();
+        client.connectAsync("ws://localhost:" + port + "/ws", new WebSocketHttpHeaders(), headers,
+                new StompSessionHandlerAdapter() {
+                    @Override
+                    public void handleTransportError(StompSession session, Throwable exception) {
+                        result.complete(true);
+                    }
+                }).get(5, TimeUnit.SECONDS);
+        return result;
     }
 
     private StompHeaders authenticatedHeaders() {

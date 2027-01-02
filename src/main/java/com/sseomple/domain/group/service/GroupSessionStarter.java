@@ -13,7 +13,8 @@ public interface GroupSessionStarter {
      * <p>호출한 트랜잭션이 먼저 조회를 했다면, 그 뒤에 커밋된 방은 보이지 않아 중복 참가를 거르지 못한다. 같은 사람이 두 번
      * 시작되지 않도록 호출하는 쪽에서 막아야 한다.
      *
+     * @param eventId 대기 신청 시 서버가 확인한 행사 ID
      * @return 시작한 그룹 대화의 sessionId
      */
-    Long startSession(Long campusId, List<Long> userIds);
+    Long startSession(long eventId, Long campusId, List<Long> userIds);
 }

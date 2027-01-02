@@ -32,14 +32,21 @@ cp .env.example .env
 
 학교 도메인과 학교명은 소문자 도메인을 키로 `university_email_domains`에 등록합니다. `.ac.kr`은 등록 없이 인증할 수 있으며, 다른 도메인은 등록된 경우에만 허용합니다.
 
+### 썸플 온보딩 실행
+
+1. [Swagger UI](http://localhost:8080/swagger-ui/index.html)에서 `POST /invitations/verify`로 행사 상태를 확인합니다.
+2. `POST /auth/email/code`로 학교 이메일에 번호를 보내고 `POST /auth/email/verify`로 확인합니다. 아래 경로의 기본 접두사는 `/api/v1`입니다.
+3. `POST /auth/onboarding`에 인증 결과와 초대 코드, 신규 회원 프로필을 보냅니다. [요청 예시](docs/API-SPEC.md#32-회원이벤트)를 참고하세요.
+4. Swagger의 **Authorize**에 응답의 `accessToken` 값만 넣습니다. `PUT /events/current/entry/microphone`으로 확인 결과를 저장하고 `GET /events/current/entry`로 복귀 상태를 확인합니다.
+
 ### 이벤트 일정과 초대 코드 등록
 
-운영진이 행사 시간, 개방 캠퍼스, 선정된 참가자에게 전달할 코드를 등록합니다. 행사 시작·종료 시각은 DB 접속 세션의 시간대와 관계없이 한국 시간으로 입력합니다.
+운영진이 행사 시간, 개방 캠퍼스, 선정된 참가자에게 전달할 코드를 등록합니다. 행사 시작·신규 입장 마감·종료 시각은 DB 접속 세션의 시간대와 관계없이 한국 시간으로 입력합니다.
 
 ```sql
 START TRANSACTION;
-INSERT INTO events (name, starts_at, ends_at)
-VALUES ('썸플 모임', '2027-01-15 13:00:00', '2027-01-15 18:00:00');
+INSERT INTO events (name, starts_at, entry_closes_at, ends_at)
+VALUES ('썸플 모임', '2027-01-15 13:00:00', '2027-01-15 17:30:00', '2027-01-15 18:00:00');
 SET @event_id = LAST_INSERT_ID();
 INSERT INTO event_open_campuses (event_id, campus_key)
 VALUES (@event_id, 'hufs'), (@event_id, 'erica');
@@ -47,6 +54,8 @@ INSERT INTO event_invitation_codes (event_id, code_hash)
 VALUES (@event_id, SHA2(UPPER('ABCD1234'), 256));
 COMMIT;
 ```
+
+선택 항목인 `entry_closes_at`을 생략하면 행사 종료 시각까지 신규 입장을 받습니다. 마감 후에도 등록 계정은 행사 종료 전까지 광장에 복귀할 수 있습니다.
 
 캠퍼스 키는 `kangnam`, `khu`, `dongduk`, `inu`, `smu`, `hufs`, `erica`입니다. 실제 운영에서는 참가자마다 고유한 코드를 발급합니다. DB에는 코드 해시를 보관하며 원문은 참가자에게 전달할 때 사용합니다.
 
@@ -145,7 +154,7 @@ src/main/java/com/sseomple/
 
 | 언제 | 부르는 도메인 | 인터페이스 | 제공하는 도메인 |
 | --- | --- | --- | --- |
-| 대기방에 4명이 모였을 때 | `campus` | `GroupSessionStarter.startSession(campusId, userIds)` | `group` |
+| 대기방에 4명이 모였을 때 | `campus` | `GroupSessionStarter.startSession(eventId, campusId, userIds)` | `group` |
 | 캠퍼스 대기방에 들어가기 전 | `campus` | `TicketService.remainingTickets(userId)` | `ticket` |
 | 그룹이 시작되어 `sessionId`를 받았을 때, 4명 각각 | `campus` | `TicketService.useTicket(userId, sessionId)` | `ticket` |
 | 그룹 회차에 쓸 질문 후보와 내용을 읽을 때 | `group` | `QuestionCatalog.selectableQuestionIds()`, `QuestionCatalog.getQuestion(questionId)` | `question` |

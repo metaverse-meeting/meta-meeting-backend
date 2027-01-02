@@ -16,7 +16,8 @@ import com.sseomple.global.exception.ErrorCode;
 
 class StompDestinationTest {
 
-    private final StompAuthChannelInterceptor interceptor = new StompAuthChannelInterceptor(mock(UserSessions.class));
+    private final StompAuthChannelInterceptor interceptor =
+            new StompAuthChannelInterceptor(mock(UserSessions.class), new AuthenticatedSockets());
 
     @ParameterizedTest
     @CsvSource({"SUBSCRIBE, /queue/notifications", "SUBSCRIBE, /topic/*", "SEND, /topic/notifications"})

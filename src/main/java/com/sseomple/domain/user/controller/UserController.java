@@ -31,8 +31,9 @@ public class UserController {
 
     @GetMapping("/nickname-check")
     public ApiResponse<NicknameAvailability> nicknameCheck(
-            @RequestParam @Pattern(regexp = UserRequests.NICKNAME) String nickname) {
-        return ApiResponse.success(new NicknameAvailability(users.nicknameAvailable(nickname)));
+            @RequestParam @Pattern(regexp = UserRequests.EVENT_NICKNAME) String nickname,
+            @RequestParam(required = false) Long eventId) {
+        return ApiResponse.success(new NicknameAvailability(users.nicknameAvailable(nickname, eventId)));
     }
 
     @GetMapping("/me")

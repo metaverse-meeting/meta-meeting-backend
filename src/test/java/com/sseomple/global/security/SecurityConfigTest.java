@@ -41,6 +41,22 @@ class SecurityConfigTest {
     }
 
     @Test
+    void Swagger에서_공개_API와_Bearer_인증_API의_응답을_구분한다() throws Exception {
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.components.schemas.ErrorResponse.properties.code").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/onboarding'].post.security").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/signup'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/signup'].post.responses['200']").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/auth/email/code'].post.responses['429']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/events/current'].get.security").doesNotExist())
+                .andExpect(jsonPath("$.paths['/api/v1/events/current/entry'].get.security[0].bearerAuth").isArray())
+                .andExpect(jsonPath("$.paths['/api/v1/users/me'].get.responses['401']").exists())
+                .andExpect(jsonPath("$.paths['/api/v1/users/me'].patch.security[0].bearerAuth").isArray());
+    }
+
+    @Test
     @WithMockUser
     void 없는_경로는_공통_형식의_404를_받는다() throws Exception {
         mockMvc.perform(get("/api/v1/none"))

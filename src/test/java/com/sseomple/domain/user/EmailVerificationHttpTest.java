@@ -84,7 +84,7 @@ class EmailVerificationHttpTest {
         assertThat(Duration.between(claims.getIssuedAt().toInstant(), claims.getExpiration().toInstant()))
                 .isEqualTo(Duration.ofMinutes(10));
 
-        assertError(post(VERIFY_PATH, Map.of("email", address, "code", code)), 400, "INVALID_VERIFICATION_CODE");
+        assertError(post(VERIFY_PATH, Map.of("email", address, "code", code)), 400, "EMAIL_CODE_EXPIRED");
     }
 
     @Test
@@ -99,6 +99,31 @@ class EmailVerificationHttpTest {
         Claims claims = readToken(json.readTree(response.body()));
         assertThat(claims.get("universityName")).isEqualTo("시험대학교");
         assertThat(claims.get("schoolDomain")).isEqualTo("university.example");
+    }
+
+    @Test
+    void 직접_입력한_학교는_인증번호와_묶고_등록된_학교는_다르게_입력할_수_없다() throws Exception {
+        jdbc.update("INSERT INTO university_email_domains (domain, university_name) VALUES (?, ?)",
+                "known.ac.kr", "등록대학교");
+        var search = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port
+                + "/api/v1/auth/email/schools?query=" + java.net.URLEncoder.encode("등록대", StandardCharsets.UTF_8)))
+                .GET().build();
+        var schools = http.send(search, HttpResponse.BodyHandlers.ofString());
+        assertThat(schools.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(schools.body()).path("data").get(0).path("domain").asString()).isEqualTo("known.ac.kr");
+        assertError(post(SEND_PATH, Map.of("email", "student@known.ac.kr", "school", "다른학교")),
+                400, "INVALID_EMAIL_DOMAIN");
+        String email = "manual@new.ac.kr";
+        assertThat(post(SEND_PATH, Map.of("email", email, "school", "직접입력대")).statusCode()).isEqualTo(200);
+        ArgumentCaptor<SimpleMailMessage> message = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mail).send(message.capture());
+        var matcher = EMAIL_CODE.matcher(message.getValue().getText());
+        assertThat(matcher.find()).isTrue();
+        var result = post(VERIFY_PATH, Map.of("email", email, "code", matcher.group()));
+        var body = json.readTree(result.body());
+        assertThat(readToken(body).get("universityName")).isEqualTo("직접입력대");
+        assertThat(body.path("data").path("school").asString()).isEqualTo("직접입력대");
+        assertThat(body.path("data").path("profileRequired").asBoolean()).isTrue();
     }
 
     @Test
@@ -122,9 +147,9 @@ class EmailVerificationHttpTest {
         String incorrect = code.equals("000000") ? "000001" : "000000";
         for (int i = 0; i < 5; i++) {
             assertError(post(VERIFY_PATH, Map.of("email", address, "code", incorrect)), 400,
-                    "INVALID_VERIFICATION_CODE");
+                    i == 4 ? "EMAIL_CODE_EXHAUSTED" : "INVALID_VERIFICATION_CODE");
         }
-        assertError(post(VERIFY_PATH, Map.of("email", address, "code", code)), 400, "INVALID_VERIFICATION_CODE");
+        assertError(post(VERIFY_PATH, Map.of("email", address, "code", code)), 400, "EMAIL_CODE_EXPIRED");
     }
 
     @Test
@@ -132,7 +157,7 @@ class EmailVerificationHttpTest {
         String address = "expiry@campus.ac.kr";
         String code = sendCode(address, address);
         assertError(post(VERIFY_PATH, Map.of("email", "other@campus.ac.kr", "code", code)), 400,
-                "INVALID_VERIFICATION_CODE");
+                "EMAIL_CODE_EXPIRED");
 
         String recipient = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(address.getBytes(StandardCharsets.UTF_8));
@@ -140,7 +165,7 @@ class EmailVerificationHttpTest {
         assertThat(redis.getExpire(key)).isBetween(1L, 300L);
         assertThat(redis.expire(key, Duration.ZERO)).isTrue();
 
-        assertError(post(VERIFY_PATH, Map.of("email", address, "code", code)), 400, "INVALID_VERIFICATION_CODE");
+        assertError(post(VERIFY_PATH, Map.of("email", address, "code", code)), 400, "EMAIL_CODE_EXPIRED");
     }
 
     @Test
@@ -175,6 +200,8 @@ class EmailVerificationHttpTest {
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode data = json.readTree(response.body()).path("data");
         assertThat(data.path("expiresIn").asInt()).isEqualTo(300);
+        assertThat(data.path("expiresInMs").asLong()).isEqualTo(300_000);
+        assertThat(data.path("resendInMs").asLong()).isEqualTo(60_000);
         assertThat(data.has("code")).isFalse();
 
         ArgumentCaptor<SimpleMailMessage> message = ArgumentCaptor.forClass(SimpleMailMessage.class);

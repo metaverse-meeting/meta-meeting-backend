@@ -9,6 +9,7 @@ import org.springframework.scheduling.TaskScheduler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 import com.sseomple.global.config.CorsProperties;
 
@@ -22,15 +23,25 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final CorsProperties corsProperties;
     private final StompAuthChannelInterceptor authInterceptor;
     private final SpaceEntryGuard entryGuard;
+    private final AuthenticatedSockets sockets;
+    private final ConversationGuard conversationGuard;
     private final TaskScheduler taskScheduler;
 
     /** 스케줄러는 Spring이 이 설정을 읽어 만드는 빈이라 순환 참조를 피하려고 지연 주입한다. */
     public WebSocketConfig(CorsProperties corsProperties, StompAuthChannelInterceptor authInterceptor,
-            SpaceEntryGuard entryGuard, @Lazy @Qualifier("messageBrokerTaskScheduler") TaskScheduler taskScheduler) {
+            SpaceEntryGuard entryGuard, AuthenticatedSockets sockets, ConversationGuard conversationGuard,
+            @Lazy @Qualifier("messageBrokerTaskScheduler") TaskScheduler taskScheduler) {
         this.corsProperties = corsProperties;
         this.authInterceptor = authInterceptor;
         this.entryGuard = entryGuard;
+        this.sockets = sockets;
+        this.conversationGuard = conversationGuard;
         this.taskScheduler = taskScheduler;
+    }
+
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registry) {
+        registry.addDecoratorFactory(sockets);
     }
 
     @Override
@@ -50,6 +61,11 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
-        registration.interceptors(authInterceptor, entryGuard);
+        registration.interceptors(authInterceptor, conversationGuard, entryGuard);
+    }
+
+    @Override
+    public void configureClientOutboundChannel(ChannelRegistration registration) {
+        registration.interceptors(conversationGuard);
     }
 }
