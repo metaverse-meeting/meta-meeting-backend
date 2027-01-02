@@ -356,6 +356,10 @@
 | POST | `/reports` | 신고 | S-01 |
 | POST | `/inquiries` | 문의 | S-02 |
 
+두 API 모두 로그인한 회원의 계정으로 접수합니다. 성공하면 HTTP `201`과 함께 `data`에 신고는 `{ "reportId": 123 }`, 문의는 `{ "inquiryId": 456 }`을 반환합니다.
+
+**POST /reports 요청**
+
 ```json
 {
   "targetUserId": 34,
@@ -366,9 +370,9 @@
 }
 ```
 
-`context`는 `PLAZA_CHAT`, `WHISPER`, `GROUP`, `PAIR` 중 하나입니다.
+`targetUserId`는 본인을 제외한 회원 ID입니다. `context`는 `PLAZA_CHAT`, `WHISPER`, `GROUP`, `PAIR` 중 하나입니다. `contextId`에는 해당 채팅 글 또는 대화의 ID를 문자열로 보냅니다(최대 64자). `reason`은 필수이며 최대 50자, `detail`은 선택이며 최대 1,000자입니다. 존재하지 않는 대상은 `404 NOT_FOUND`, 자기 신고와 잘못된 입력은 `400 INVALID_INPUT`입니다.
 
-`WHISPER` 신고에만 `transcript`를 추가합니다.
+`WHISPER` 신고에만 `transcript`가 필요합니다. 제출 전에 “현재 화면에 남은 귓속말이 신고와 함께 전송됩니다.”라고 안내합니다. 신고자와 대상의 메시지를 화면 순서대로 1~100개 보냅니다. 각 메시지에 발신자 ID, 본문(최대 300자), 시간대가 포함된 전송 시각을 담습니다. 운영진은 신고자가 제출한 대화를 참고 자료로 사용합니다.
 
 ```json
 {
@@ -382,6 +386,14 @@
   ]
 }
 ```
+
+**POST /inquiries 요청**
+
+```json
+{ "content": "신청권 사용 내역을 확인하고 싶습니다." }
+```
+
+`content`에는 공백 외 문자를 포함해 최대 2,000자까지 입력할 수 있습니다.
 
 ### 3.7 주요 오류 코드
 
