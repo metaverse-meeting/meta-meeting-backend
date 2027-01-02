@@ -6,5 +6,5 @@ import java.util.List;
 public interface GroupSessionStarter {
 
     /** @return 시작한 그룹 대화의 sessionId */
-    Long startSession(Long campusId, List<Long> userIds);
+    Long startSession(Long eventId, Long campusId, List<Long> userIds);
 }

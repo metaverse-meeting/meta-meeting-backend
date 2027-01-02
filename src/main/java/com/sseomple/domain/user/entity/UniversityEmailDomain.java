@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 public class UniversityEmailDomain {
 
     @Id
+    @Getter
     @Column(length = 253)
     private String domain;
 

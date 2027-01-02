@@ -1,6 +1,7 @@
 package com.sseomple.domain.event;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.Type;
 import java.net.URI;
@@ -13,6 +14,7 @@ import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,7 +41,10 @@ import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 
 import com.sseomple.IntegrationTest;
+import com.sseomple.domain.event.service.EventAdmissions;
 import com.sseomple.domain.user.service.SignupTokenIssuer;
+import com.sseomple.global.exception.BusinessException;
+import com.sseomple.global.exception.ErrorCode;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -47,6 +52,7 @@ import tools.jackson.databind.json.JsonMapper;
 @IntegrationTest
 class EventEntryHttpTest {
 
+    private static final String ONBOARD = "/api/v1/auth/onboarding";
     private static final String CURRENT = "/api/v1/events/current";
     private static final String VERIFY = "/api/v1/invitations/verify";
     private static final String ENTRY = CURRENT + "/entry";
@@ -62,6 +68,8 @@ class EventEntryHttpTest {
     JdbcTemplate jdbc;
     @Autowired
     SignupTokenIssuer signupTokens;
+    @Autowired
+    EventAdmissions admissions;
     @Autowired
     @Qualifier("clientInboundChannel")
     SubscribableChannel inbound;
@@ -126,6 +134,7 @@ class EventEntryHttpTest {
         data(http.send(request("DELETE", "/api/v1/users/me", null, first),
                 HttpResponse.BodyHandlers.ofString()), 200);
         assertError(post(ENTRY, code, second), 400, "INVALID_INVITE_CODE");
+        assertThat(admissions.nicknameAvailable(active, "inviter")).isTrue();
         data(post(ENTRY, Map.of("code", "OTHERCODE24"), second), 200);
     }
 
@@ -142,6 +151,129 @@ class EventEntryHttpTest {
     }
 
     @Test
+    void 비밀번호_없이_학교_계정과_초대를_연결하고_마감_후에도_같은_계정으로_복귀한다() throws Exception {
+        long eventId = event("썸플", -15, 30, "hufs");
+        invite(eventId, "THUMPLE");
+        invite(eventId, "111111");
+        var checked = data(post(VERIFY, Map.of("code", "thumple"), null), 200);
+        assertThat(checked.path("status").asString()).isEqualTo("OPEN");
+        assertThat(checked.path("opensInMs").asLong()).isZero();
+
+        String email = "restore@campus.ac.kr";
+        var request = onboarding(email, "THUMPLE", "봄 하늘");
+        var response = post(ONBOARD, request, null);
+        JsonNode first = data(response, 200);
+        assertThat(response.headers().firstValue("Set-Cookie").orElseThrow()).contains("HttpOnly");
+        String bearer = first.path("accessToken").asString();
+        long userId = first.path("userId").asLong();
+        assertThat(first.path("eventId").asLong()).isEqualTo(eventId);
+        assertThat(first.path("microphone").isNull()).isTrue();
+        assertError(post(ONBOARD, request, null), 401, "INVALID_TOKEN");
+        assertError(post("/api/v1/auth/login", Map.of("email", email, "password", "unused-for-sign-in"), null),
+                401, "INVALID_CREDENTIALS");
+        var profile = data(send("GET", "/api/v1/users/me", null, bearer), 200).path("profile");
+        assertThat(profile.path("nickname").asString()).isEqualTo("봄 하늘");
+        assertThat(profile.path("university").asString()).isEqualTo("썸플대학교");
+        assertThat(profile.path("age").asInt()).isEqualTo(19);
+        assertThat(profile.path("ideal").asString()).isEqualTo("편안한 사람");
+        assertThat(profile.path("gender").asString()).isEqualTo("women");
+        assertThat(profile.path("avatarCode").asString()).isEqualTo("woman-bob");
+
+        String mic = ENTRY + "/microphone";
+        var skipped = data(send("PUT", mic, Map.of("result", "SKIPPED"), bearer), 200);
+        assertThat(skipped.path("canJoinGroup").asBoolean()).isFalse();
+        assertThat(admissions.requireSpaceEntry(userId, "plaza")).isEqualTo(eventId);
+        assertThatThrownBy(() -> admissions.requireGroupEntry(userId, "hufs"))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.MICROPHONE_REQUIRED));
+        var ready = data(send("PUT", mic, Map.of("result", "READY"), bearer), 200);
+        assertThat(ready.path("canJoinGroup").asBoolean()).isTrue();
+        assertThat(admissions.requireGroupEntry(userId, "hufs")).isEqualTo(eventId);
+
+        jdbc.update("UPDATE events SET entry_closes_at = starts_at WHERE id = ?", eventId);
+        assertThat(data(getCurrent(), 200).path("status").asString()).isEqualTo("CLOSED");
+        assertThat(data(post(VERIFY, Map.of("code", "111111"), null), 200).path("status").asString())
+                .isEqualTo("CLOSED");
+        assertError(post(ONBOARD, onboarding("closed@campus.ac.kr", "111111", "새회원"), null),
+                403, "ENTRY_CLOSED");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE email = 'closed@campus.ac.kr'", Integer.class))
+                .isZero();
+        assertError(send("GET", ENTRY, null, login("outsider")), 403, "NOT_INVITED");
+        JsonNode resumed = data(send("GET", ENTRY, null, bearer), 200);
+        assertThat(resumed.path("microphone").asString()).isEqualTo("READY");
+        assertThat(resumed.path("canJoinGroup").asBoolean()).isFalse();
+        var again = data(post(ONBOARD, Map.of("signupToken", verified(email)), null), 200);
+        assertThat(again.path("userId").asLong()).isEqualTo(userId);
+        assertThat(again.path("eventId").asLong()).isEqualTo(eventId);
+        assertThat(again.path("microphone").asString()).isEqualTo("READY");
+        assertThat(admissions.requireSpaceEntry(userId, "plaza")).isEqualTo(eventId);
+        assertThatThrownBy(() -> admissions.requireGroupEntry(userId, "hufs"))
+                .isInstanceOfSatisfying(BusinessException.class, e ->
+                        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.ENTRY_CLOSED));
+    }
+
+    @Test
+    void 프로필과_초대_검증에_실패해도_같은_토큰으로_재시도할_수_있다() throws Exception {
+        long id = event("프로필", -10, 30);
+        invite(id, "222222");
+        var request = onboarding("young@campus.ac.kr", "222222", "새봄");
+        var invalid = new HashMap<>(request);
+        for (var field : Map.of("nickname", "현".repeat(11), "major", "전".repeat(31),
+                "ideal", "이".repeat(51), "avatar", "man-crop", "mbti", "ABCD").entrySet()) {
+            var profile = profile("새봄");
+            profile.put(field.getKey(), field.getValue());
+            invalid.put("profile", profile);
+            assertError(post(ONBOARD, invalid, null), 400, "INVALID_INPUT");
+        }
+        var minor = profile("새봄");
+        minor.put("age", 18);
+        invalid.put("profile", minor);
+        assertError(post(ONBOARD, invalid, null), 403, "UNDERAGE");
+        invalid.put("profile", profile("새봄"));
+        invalid.put("code", "999999");
+        assertError(post(ONBOARD, invalid, null), 400, "INVALID_INVITE_CODE");
+        data(post(ONBOARD, request, null), 200);
+    }
+
+    @Test
+    void 닉네임은_같은_행사에서만_중복을_막고_수정에도_적용한다() throws Exception {
+        long first = event("1회", -15, 30);
+        invite(first, "333333");
+        invite(first, "444444");
+        data(post(ONBOARD, onboarding("one@first.ac.kr", "333333", "spring"), null), 200);
+        var second = onboarding("two@first.ac.kr", "444444", "SPRING");
+        assertError(post(ONBOARD, second, null), 409, "NICKNAME_DUPLICATED");
+        second.put("profile", profile("winter"));
+        var token = data(post(ONBOARD, second, null), 200).path("accessToken").asString();
+        assertError(send("PATCH", "/api/v1/users/me", Map.of("nickname", "spring"), token),
+                409, "NICKNAME_DUPLICATED");
+        var check = "/api/v1/users/nickname-check?nickname=spring&eventId=";
+        assertThat(data(send("GET", check + first, null, null), 200).path("available").asBoolean()).isFalse();
+        long next = event("2회", -5, 30);
+        assertThat(data(send("GET", check + next, null, null), 200).path("available").asBoolean()).isTrue();
+        invite(next, "555555");
+        data(post(ONBOARD, onboarding("one@next.ac.kr", "555555", "spring"), null), 200);
+        assertError(send("GET", ENTRY, null, token), 403, "NOT_INVITED");
+    }
+
+    private String verified(String email) {
+        return signupTokens.issue(email, email.split("@")[1], Optional.of("썸플대학교"));
+    }
+
+    private Map<String, Object> onboarding(String email, String code, String nickname) {
+        return new HashMap<>(Map.of("code", code, "signupToken", verified(email), "profile", profile(nickname)));
+    }
+
+    private Map<String, Object> profile(String nickname) {
+        return new HashMap<>(Map.of("nickname", nickname, "gender", "women", "age", 19, "major", "국문학과",
+                "mbti", "", "ideal", "편안한 사람"));
+    }
+
+    private HttpResponse<String> send(String method, String path, Map<String, ?> body, String bearer) throws Exception {
+        return http.send(request(method, path, body, bearer), HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
     void 공간_입장은_초대_등록과_행사_시간과_캠퍼스_개방_여부를_검사한다() throws Exception {
         long active = event("현재 행사", -20, 20, "hufs");
         invite(active, "SPACECODE24");
@@ -153,7 +285,9 @@ class EventEntryHttpTest {
         MessageHandler observer = message -> {
             String destination = SimpMessageHeaderAccessor.getDestination(message.getHeaders());
             if (destination != null && destination.startsWith("/app/spaces/")) {
-                accepted.add(destination);
+                if (Long.valueOf(active).equals(message.getHeaders().get("eventId"))) {
+                    accepted.add(destination);
+                }
             }
         };
         inbound.subscribe(observer);

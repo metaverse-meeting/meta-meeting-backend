@@ -7,20 +7,24 @@ import java.time.ZoneId;
 import java.util.Optional;
 
 import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.sseomple.domain.event.service.EventAdmissions;
 import com.sseomple.domain.ticket.service.TicketService;
 import com.sseomple.domain.user.EmailAddress;
 import com.sseomple.domain.user.dto.UserRequests.Login;
+import com.sseomple.domain.user.dto.UserRequests.OnboardingProfile;
 import com.sseomple.domain.user.dto.UserRequests.ProfileUpdate;
 import com.sseomple.domain.user.dto.UserRequests.Signup;
 import com.sseomple.domain.user.dto.UserResponses.MyInfo;
 import com.sseomple.domain.user.dto.UserResponses.Profile;
 import com.sseomple.domain.user.dto.UserResponses.SignupResult;
 import com.sseomple.domain.user.entity.User;
+import com.sseomple.domain.user.entity.User.Gender;
 import com.sseomple.domain.user.repository.UsedSignupTokenRepository;
 import com.sseomple.domain.user.repository.UserRepository;
 import com.sseomple.global.exception.BusinessException;
@@ -39,15 +43,20 @@ public class UserAccounts {
     private final UserSessions sessions;
     private final TicketService tickets;
     private final String dummyPasswordHash;
+    private final EventAdmissions admissions;
+    private final ApplicationEventPublisher events;
 
     public UserAccounts(UserRepository users, UsedSignupTokenRepository usedSignupTokens, SignupTokenIssuer signupTokens,
-            PasswordEncoder passwords, UserSessions sessions, TicketService tickets) {
+            PasswordEncoder passwords, UserSessions sessions, TicketService tickets,
+            EventAdmissions admissions, ApplicationEventPublisher events) {
         this.users = users;
         this.usedSignupTokens = usedSignupTokens;
         this.signupTokens = signupTokens;
         this.passwords = passwords;
         this.sessions = sessions;
         this.tickets = tickets;
+        this.admissions = admissions;
+        this.events = events;
         this.dummyPasswordHash = passwords.encode("unused-for-sign-in");
     }
 
@@ -76,6 +85,26 @@ public class UserAccounts {
         return new SignupResult(save(user).getId());
     }
 
+    // 이메일 소유권을 확인한 후에만 호출한다. 재입장 시 입력값으로 기존 프로필을 덮어쓰지 않는다.
+    User findOrCreate(SignupTokenIssuer.VerifiedEmail email, OnboardingProfile profile) {
+        return users.findByEmail(email.email()).orElseGet(() -> {
+            if (profile == null) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+            if (profile.age() < 19) {
+                throw new BusinessException(ErrorCode.UNDERAGE);
+            }
+            Gender gender = "women".equals(profile.gender()) ? Gender.FEMALE : Gender.MALE;
+            String avatar = emptyToNull(profile.avatar()) == null ? gender.defaultAvatar() : profile.avatar();
+            if (!gender.acceptsAvatar(avatar)) {
+                throw new BusinessException(ErrorCode.INVALID_INPUT);
+            }
+            return save(User.fromSchoolEmail(email.email(), email.schoolDomain(), email.university(), gender,
+                    profile.age(), profile.nickname(), profile.major(), emptyToNull(profile.mbti()),
+                    emptyToNull(profile.ideal()), avatar));
+        });
+    }
+
     public UserSessions.TokenPair login(Login request) {
         if (!fitsPasswordHash(request.password())) {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
@@ -83,15 +112,15 @@ public class UserAccounts {
         Optional<User> user = users.findByEmail(EmailAddress.from(request.email()).value());
         String storedHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
         boolean matches = passwords.matches(request.password(), storedHash);
-        if (!matches || user.isEmpty()) {
+        if (!matches || user.isEmpty() || user.get().getPasswordHash() == null) {
             throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
         }
         return sessions.open(user.get().getId());
     }
 
     @Transactional(readOnly = true)
-    public boolean nicknameAvailable(String nickname) {
-        return !users.existsByNickname(nickname);
+    public boolean nicknameAvailable(String nickname, Long eventId) {
+        return eventId == null ? !users.existsByNickname(nickname) : admissions.nicknameAvailable(eventId, nickname);
     }
 
     @Transactional(readOnly = true)
@@ -101,12 +130,20 @@ public class UserAccounts {
 
     @Transactional
     public MyInfo updateProfile(Long userId, ProfileUpdate request) {
-        User user = findUser(userId);
-        if (request.nickname() != null && !user.getNickname().equals(request.nickname())
-                && users.existsByNicknameAndIdNot(request.nickname(), userId)) {
-            throw new BusinessException(ErrorCode.NICKNAME_DUPLICATED);
+        User user = users.findLockedById(userId).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_TOKEN));
+        if (request.nickname() != null && !user.getNickname().equals(request.nickname())) {
+            if (user.getPasswordHash() != null && users.existsByNicknameAndIdNot(request.nickname(), userId)) {
+                throw new BusinessException(ErrorCode.NICKNAME_DUPLICATED);
+            }
+            admissions.renameCurrent(userId, request.nickname());
         }
-
+        if (user.getPasswordHash() == null && request.avatarCode() != null
+                && !user.getGender().acceptsAvatar(request.avatarCode())) {
+            throw new BusinessException(ErrorCode.INVALID_INPUT);
+        }
+        if (request.ideal() != null) {
+            user.changeIdeal(emptyToNull(request.ideal()));
+        }
         user.updateProfile(
                 valueOrCurrent(request.nickname(), user.getNickname()),
                 valueOrCurrent(request.major(), user.getMajor()),
@@ -118,7 +155,12 @@ public class UserAccounts {
 
     @Transactional
     public void withdraw(Long userId) {
+        admissions.clearProfile(userId);
         users.deleteById(userId);
+        events.publishEvent(new AccountWithdrawn(userId));
+    }
+
+    public record AccountWithdrawn(Long userId) {
     }
 
     private User findUser(Long userId) {
@@ -142,8 +184,10 @@ public class UserAccounts {
     }
 
     private MyInfo response(User user) {
+        int age = user.getBirthDate() == null ? user.getReportedAge() : age(user.getBirthDate());
         Profile profile = new Profile(user.getNickname(), user.getAvatarCode(), user.getUniversity(),
-                user.getMajor(), age(user.getBirthDate()), user.getMbti(), user.getIntroduction());
+                user.getMajor(), age, user.getMbti(), user.getIntroduction(),
+                user.getGender().getValue(), user.getIdeal());
         return new MyInfo(user.getId(), true, profile, tickets.remainingTickets(user.getId()));
     }
 

@@ -24,12 +24,12 @@
 | ID | 기능 | 규칙 |
 | --- | --- | --- |
 | U-01 | 학교 이메일 인증 | .ac.kr 또는 운영진이 DB에 등록한 예외 도메인 허용. 인증번호 6자리, 5분 유효 (제안) |
-| U-02 | 회원가입 | 만 19세 이상만 가능. 비밀번호, 닉네임, 성별, 생년월일, 학과와 아바타 입력. MBTI와 한 줄 소개는 선택. 인스타그램 ID는 M-04에서 입력 |
-| U-03 | 로그인·로그아웃 | 이메일과 비밀번호 사용 (제안) |
+| U-02 | 회원가입 | 학교 이메일 확인 후 닉네임, 성별, 만 나이(19세 이상), 전공을 입력. 아바타 자동 선택. MBTI와 이상형은 선택. 인스타그램 ID는 M-04에서 입력 |
+| U-03 | 로그인·로그아웃 | 학교 이메일 재인증 또는 쿠키로 복귀. 로그아웃한 세션의 소켓 종료 |
 | U-04 | 내 정보 | 조회, 수정, 탈퇴 (제안) |
 | E-01 | 사전 신청 | 외부 폼으로 접수하고 운영진이 수요와 성비를 보고 참가자 선정. 백엔드 개발 없음 |
 | E-02 | 이벤트 운영 | 정해진 날 하루만 광장 입장 가능. 신청 인원에 따라 여는 캠퍼스 수 조절 |
-| E-03 | 초대 코드 입장 | 초대 코드와 행사 시간이 맞아야 광장 입장. 코드는 1인당 1개이며 처음 등록한 계정에서만 사용 (제안) |
+| E-03 | 초대 코드 입장 | 초대 코드와 행사 시간이 맞아야 광장 입장. 코드는 1인당 1개이며 처음 등록한 계정에서만 사용 |
 
 ### 2.2 광장
 
@@ -101,9 +101,11 @@
 
 | 메서드 | 경로 | 설명 | 인증 | 기능 ID |
 | --- | --- | --- | --- | --- |
+| GET | `/auth/email/schools?query=` | 등록된 학교 검색 | 불필요 | ENT-06 |
 | POST | `/auth/email/code` | 인증번호 발송 | 불필요 | U-01 |
 | POST | `/auth/email/verify` | 인증번호 확인, 가입용 토큰 발급 | 불필요 | U-01 |
-| POST | `/auth/signup` | 회원가입 | 가입용 토큰 | U-02 |
+| POST | `/auth/onboarding` | 학교 이메일로 가입·로그인과 초대 등록 | 가입용 토큰 | ENT-08~09 |
+| POST | `/auth/signup` | 기존 비밀번호 회원가입 | 가입용 토큰 | U-02 |
 | POST | `/auth/login` | 로그인 | 불필요 | U-03 |
 | POST | `/auth/reissue` | 액세스 토큰 재발급 | 쿠키 | U-03 |
 | POST | `/auth/logout` | 로그아웃 | 필요 | U-03 |
@@ -113,17 +115,49 @@
 | DELETE | `/users/me` | 탈퇴 | 필요 | U-04 |
 | POST | `/invitations/verify` | 초대 코드 확인(가입 전) | 불필요 | E-03 |
 | POST | `/events/current/entry` | 내 계정에 초대 코드 등록 | 필요 | E-03 |
+| GET | `/events/current/entry` | 내 등록과 마이크 상태 복원 | 필요 | ENT-05 |
+| PUT | `/events/current/entry/microphone` | 마이크 확인 결과 저장 | 필요 | ENT-10~11 |
 | GET | `/events/current` | 진행 중이거나 다음에 열릴 이벤트 | 불필요 | E-02 |
+
+**썸플 진입 순서**
+
+- 로그인 상태라면 먼저 `GET /events/current/entry`를 호출합니다. 토큰이 만료되면 `POST /auth/reissue`로 갱신합니다. 이메일 인증을 다시 해야 하는 기존 참가자는 초대 코드 재검증을 건너뛰고 아래 복귀 절차를 사용합니다.
+- 처음 방문하면 초대 코드를 확인하고 `OPEN`일 때 학교 인증을 시작합니다. `GET /auth/email/schools?query=한국`은 등록된 학교명에 검색어를 포함하는 `{ "name": "한국대학교", "domain": "university.ac.kr" }` 목록을 최대 30건 반환합니다. 검색 결과에 없는 학교는 이름을 직접 입력할 수 있습니다.
+- 모든 경로는 `/api/v1` 기준입니다. 브라우저에서 쿠키를 사용하려면 자격 증명 전송을 활성화합니다. Swagger UI에서는 **Authorize**에 액세스 토큰만 붙여 넣습니다.
 
 **POST /auth/email/code**
 
-요청은 `{ "email": "student@university.ac.kr" }`이고 응답의 `data`는 `{ "expiresIn": 300 }`입니다. 인증번호는 이메일로만 보냅니다. 동일한 이메일로 60초 안에 재발송을 요청하면 `EMAIL_CODE_RATE_LIMITED`를 반환합니다.
+요청은 `{ "email": "student@university.ac.kr", "school": "한국대학교" }`이고 응답의 `data`는 `{ "expiresIn": 300, "expiresInMs": 300000, "resendInMs": 60000 }`입니다. 등록된 도메인은 학교명이 일치해야 합니다. 미등록 도메인은 `.ac.kr`만 허용합니다. 이 경우 학교명은 본인이 입력한 표시명이며 인증 대상은 학교 이메일입니다. 이름 생략 시 등록명 또는 도메인을 사용합니다. 인증번호는 이메일로만 보냅니다. 동일한 이메일로 60초 안에 재발송을 요청하면 `EMAIL_CODE_RATE_LIMITED`를 반환합니다.
 
 **POST /auth/email/verify**
 
-요청은 `{ "email": "student@university.ac.kr", "code": "012345" }`이고 응답의 `data`는 `{ "signupToken": "eyJ..." }`입니다. 인증번호는 5분 동안 한 번만 쓸 수 있고, 5회 틀리면 폐기합니다. 재발송 시 기존 번호는 폐기합니다. 가입용 토큰은 10분간 유효하며 인증한 이메일, 학교 도메인, 가입 용도를 담습니다. 등록된 학교명이 있으면 함께 담습니다.
+요청은 `{ "email": "student@university.ac.kr", "code": "012345" }`이고 응답의 `data`는 `{ "signupToken": "eyJ...", "school": "한국대학교", "profileRequired": true }`입니다. 인증번호는 5분 동안 한 번만 쓸 수 있고, 5회 틀리면 폐기합니다. 재발송 시 기존 번호는 폐기합니다. 가입용 토큰은 10분간 유효하며 인증한 이메일, 학교 도메인, 가입 용도를 담습니다. 등록된 학교명이 있으면 함께 담습니다.
 
-**POST /auth/signup 요청**
+**POST /auth/onboarding**
+
+```json
+{
+  "signupToken": "eyJ...",
+  "code": "THUMPLE",
+  "profile": {
+    "nickname": "봄 하늘",
+    "gender": "women",
+    "age": 22,
+    "major": "경영학과",
+    "avatar": "woman-bob",
+    "mbti": "ENFP",
+    "ideal": "말이 잘 통하는 사람"
+  }
+}
+```
+
+- 신규 회원은 `profile`과 초대 코드가 필요합니다. 만 나이는 19세 이상, 닉네임은 2~10자, 전공은 1~30자입니다. `GET /users/nickname-check?nickname=봄하늘&eventId=7`로 행사 내 중복을 미리 확인합니다. 브라우저는 쿼리 값을 URL 인코딩합니다.
+- 성별은 `women` 또는 `men`입니다. 여성 아바타는 `woman-`에 wave, bun, bob(기본), straight, ponytail 중 하나를 붙입니다. 남성은 `man-`에 beanie, wolf, crop(기본), perm, comma 중 하나를 붙입니다. MBTI와 이상형(최대 50자)은 비워도 됩니다. 성별과 인증한 학교는 수정할 수 없습니다.
+- 기존 회원은 새로 받은 가입용 토큰만 보내 현재 행사로 복귀합니다. 새 행사에 처음 참가하면 `code`도 보냅니다. 기존 프로필을 유지하며, 미등록 회원의 코드 없는 입장은 `403 NOT_INVITED`입니다.
+- 성공하면 HTTP 200, 리프레시 쿠키와 `{ "accessToken": "eyJ...", "userId": 12, "eventId": 7, "microphone": null, "canJoinGroup": false }`를 반환합니다. 프로필은 `GET /users/me`에서 읽습니다. 실패하면 계정 생성과 토큰 사용, 초대 등록을 함께 롤백합니다.
+- `PUT /events/current/entry/microphone`으로 `{ "result": "READY" }` 또는 `{ "result": "SKIPPED" }`를 보냅니다. 이 요청과 `GET /events/current/entry`는 `eventId`, `microphone`(미확인 시 null), `canJoinGroup`을 반환합니다. 마이크를 건너뛰어도 광장 입장이 가능합니다. 그룹 신청에는 마이크 확인과 신청 마감 전이라는 두 조건 외에 캠퍼스 개방·신청권 검사도 필요합니다.
+
+**기존 비밀번호 가입 경로 · POST /auth/signup 요청**
 
 ```json
 {
@@ -141,13 +175,13 @@
 
 학교는 인증한 이메일 도메인으로 서버가 정합니다. 등록된 학교명이 없으면 도메인을 학교 표시값으로 사용합니다. 성공하면 HTTP 201과 `{ "userId": 12 }`를 반환하며, 가입이 완료된 토큰은 다시 사용할 수 없습니다.
 
-닉네임은 공백 없이 2~12자이며, `GET /users/nickname-check`는 `{ "available": true }`를 반환합니다. 비밀번호는 8~72자이며 UTF-8 기준 최대 72바이트입니다. 만 나이는 한국 시간의 오늘과 생년월일로 계산합니다.
+이 경로의 닉네임은 공백 없이 2~12자이며, `GET /users/nickname-check`는 `{ "available": true }`를 반환합니다. 비밀번호는 8~72자이며 UTF-8 기준 최대 72바이트입니다. 만 나이는 한국 시간의 오늘과 생년월일로 계산합니다.
 
 **로그인·재발급·로그아웃**
 
 `POST /auth/login`은 `email`과 `password`를 받고, `POST /auth/reissue`는 `refreshToken` 쿠키를 받습니다. 두 요청 모두 `{ "accessToken": "eyJ..." }`와 새 리프레시 쿠키를 반환합니다. 액세스 토큰은 15분, 리프레시 토큰은 발급 후 7일 동안 유효합니다. 재발급에 성공하면 이전 리프레시 토큰을 폐기합니다.
 
-쿠키는 `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth/reissue`를 사용하고 개발 서버에서는 `Secure`를 추가합니다. 브라우저는 로그인과 재발급 요청에 자격 증명 전송을 활성화합니다. 로그아웃은 현재 서버 세션을 폐기하고 쿠키를 만료시킵니다. 탈퇴하면 계정과 모든 로그인 세션을 삭제합니다.
+쿠키는 `HttpOnly`, `SameSite=Strict`, `Path=/api/v1/auth/reissue`를 사용하고 개발 서버에서는 `Secure`를 추가합니다. 브라우저는 로그인과 재발급 요청에 자격 증명 전송을 활성화합니다. 로그아웃은 현재 서버 세션을 폐기하고 쿠키를 만료시키며 같은 로그인으로 연 모든 탭의 WebSocket을 닫습니다. 탈퇴하면 계정과 모든 로그인 세션을 삭제하고 모든 기기의 소켓을 닫습니다.
 
 **이벤트 조회와 초대 코드 등록**
 
@@ -158,6 +192,7 @@
   "eventId": 7,
   "name": "썸플 모임",
   "startsAt": "2027-01-15T13:00:00+09:00",
+  "entryClosesAt": "2027-01-15T17:30:00+09:00",
   "endsAt": "2027-01-15T18:00:00+09:00",
   "status": "UPCOMING",
   "openCampusKeys": ["erica", "hufs"]
@@ -166,7 +201,7 @@
 
 시간은 시작 시각을 포함하고 종료 시각을 제외합니다. 시간이 겹치면 시작 시각이 가장 늦은 진행 이벤트를 사용합니다. 광장 `plaza`는 행사 시간 동안 열리고, 캠퍼스는 `openCampusKeys`에 있는 항목만 열립니다.
 
-`POST /invitations/verify`와 `POST /events/current/entry`의 요청은 `{ "code": "ABCD1234" }`입니다. 코드는 영문과 숫자 8~32자이며 대소문자를 구별하지 않습니다. 성공 응답의 `data`는 `{ "eventId": 7 }`입니다.
+`POST /invitations/verify`와 `POST /events/current/entry`의 요청은 `{ "code": "ABCD1234" }`입니다. 코드는 영문과 숫자 6~32자이며 대소문자를 구별하지 않습니다. 확인 응답은 `{ "eventId": 7, "status": "UPCOMING", "opensInMs": 120000 }`, 등록 응답은 `{ "eventId": 7 }`입니다. 시작 전은 `UPCOMING`, 신규 입장 가능은 `OPEN`, 신규 입장 마감부터 행사 종료 전까지는 `CLOSED`입니다. 마감 후에도 기존 등록 계정은 광장에 복귀할 수 있습니다.
 
 - 확인은 가입 전에 호출할 수 있으며, 종료되지 않은 이벤트의 미등록 코드를 확인합니다. 코드 사용 여부는 확인 요청으로 바뀌지 않습니다.
 - 계정 등록은 로그인 후 진행 중인 이벤트에서만 가능합니다. 코드 하나를 한 계정에 등록하고, 계정마다 이벤트별로 하나만 등록할 수 있습니다. 같은 계정에서 같은 코드를 다시 등록하면 성공 응답을 반환합니다.
@@ -185,7 +220,9 @@
     "major": "경영",
     "age": 23,
     "mbti": "ENFP",
-    "introduction": null
+    "introduction": null,
+    "gender": "women",
+    "ideal": null
   },
   "remainingTickets": 3
 }
@@ -193,7 +230,7 @@
 
 프론트는 광장 접속 전에 이 API로 `userId`, `onboardingCompleted`, `profile.nickname`, `profile.avatarCode`를 확인합니다. 가입이 완료되면 `onboardingCompleted`는 `true`입니다. `remainingTickets`는 한국 시간으로 오늘 남은 신청권입니다. 프로필 수정 응답에서도 같은 값을 반환합니다. 사용하지 않은 신청권은 다음 날로 이월되지 않습니다. 신청권 반환이 자정을 넘으면 원래 차감한 날짜에 반영됩니다.
 
-`PATCH /users/me`는 `nickname`, `major`, `mbti`, `introduction`, `avatarCode` 중 변경할 필드만 받습니다. MBTI와 한 줄 소개를 지울 때는 빈 문자열을 보냅니다. 응답 형식은 `GET /users/me`와 같습니다.
+`PATCH /users/me`는 `nickname`, `major`, `mbti`, `ideal`, `introduction`, `avatarCode` 중 변경할 필드만 받습니다. MBTI와 이상형, 한 줄 소개를 지울 때는 빈 문자열을 보냅니다. 응답 형식은 `GET /users/me`와 같습니다.
 
 ### 3.3 광장·귓속말
 
@@ -405,7 +442,11 @@
 | 405 | `METHOD_NOT_ALLOWED` | 지원하지 않는 메서드 (공통) |
 | 500 | `INTERNAL_SERVER_ERROR` | 서버 내부 오류 (공통) |
 | 400 | `INVALID_EMAIL_DOMAIN` | .ac.kr이나 예외 도메인이 아닌 이메일 |
-| 400 | `INVALID_VERIFICATION_CODE` | 인증번호 불일치, 만료, 사용 완료 또는 오입력 횟수 초과 |
+| 400 | `INVALID_VERIFICATION_CODE` | 인증번호 불일치 |
+| 400 | `EMAIL_CODE_EXPIRED` | 만료되었거나 이미 소진한 번호 |
+| 400 | `EMAIL_CODE_EXHAUSTED` | 다섯 번째 오입력 |
+| 403 | `ENTRY_CLOSED` | 신규 입장 및 그룹 신청 마감 |
+| 403 | `MICROPHONE_REQUIRED` | 그룹 신청 전 마이크 미확인 |
 | 429 | `EMAIL_CODE_RATE_LIMITED` | 같은 이메일로 60초 이내 재발송 요청 |
 | 503 | `EMAIL_DELIVERY_FAILED` | SMTP 서버에서 인증 메일 발송 실패 |
 | 401 | `INVALID_TOKEN` | 토큰 없음 또는 만료 |
@@ -426,6 +467,10 @@
 | 409 | `STAGE_CLOSED` | 제출 시간이 지남 |
 
 ## 4. API 명세서: WebSocket(STOMP)
+
+공간 입장 검사가 성공하면 서버가 내부 메시지 헤더 `eventId`를 설정합니다. 캠퍼스는 신청 시 `EventAdmissions.requireGroupEntry(userId, campusKey)`가 반환한 행사 ID를 대기방에 저장하고 `GroupSessionStarter.startSession(eventId, campusId, userIds)`에 전달합니다. 그룹과 1:1은 그 ID를 유지해 `ConnectionStarter.startDecision`에 넘깁니다.
+
+그룹 및 1:1 토픽은 구독 시점과 메시지를 전달하는 시점에 `ConversationMembership.includes`로 참가자를 확인합니다. 대화 도메인이 해당 인터페이스를 구현해야 구독할 수 있습니다. 소켓 종료 처리는 Spring 단일 브로커 인스턴스 기준입니다.
 
 연결 주소는 `/ws`이고, `CONNECT` 헤더에 `Authorization: Bearer {accessToken}`을 넣습니다. 클라이언트는 `/app/` 경로로 보내고 `/topic/` 또는 `/user/queue/` 아래의 명시적인 경로를 구독합니다. 음성은 STOMP가 아니라 LiveKit(WebRTC)으로 오갑니다.
 

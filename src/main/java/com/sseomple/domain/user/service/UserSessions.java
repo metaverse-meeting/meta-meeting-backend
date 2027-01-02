@@ -11,6 +11,7 @@ import java.util.HexFormat;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,6 +34,7 @@ public class UserSessions {
 
     private final UserAuthSessionRepository sessions;
     private final AccessTokenIssuer tokens;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public TokenPair open(Long userId) {
@@ -65,14 +67,20 @@ public class UserSessions {
         if (header == null || !header.regionMatches(true, 0, BEARER, 0, BEARER.length())) {
             return Optional.empty();
         }
-        return tokens.read(header.substring(BEARER.length()))
-                .filter(user -> sessions.existsByIdAndUserIdAndExpiresAtAfter(
-                        user.sessionId(), user.userId(), Instant.now()));
+        return tokens.read(header.substring(BEARER.length())).filter(this::isActive);
+    }
+
+    public boolean isActive(UserPrincipal user) {
+        return sessions.existsByIdAndUserIdAndExpiresAtAfter(user.sessionId(), user.userId(), Instant.now());
     }
 
     @Transactional
     public void close(UserPrincipal principal) {
         sessions.deleteById(principal.sessionId());
+        events.publishEvent(new LoggedOut(principal));
+    }
+
+    public record LoggedOut(UserPrincipal principal) {
     }
 
     private TokenPair tokenPair(UserAuthSession session, String refreshToken, Instant now) {

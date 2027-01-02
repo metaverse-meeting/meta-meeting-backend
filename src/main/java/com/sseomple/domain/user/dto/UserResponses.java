@@ -1,11 +1,17 @@
 package com.sseomple.domain.user.dto;
 
+import com.sseomple.domain.event.entity.EventInvitation.Microphone;
+
 public final class UserResponses {
 
     private UserResponses() {
     }
 
     public record SignupResult(Long userId) {
+    }
+
+    public record OnboardingResult(String accessToken, Long userId, Long eventId,
+            Microphone microphone, boolean canJoinGroup) {
     }
 
     public record AccessToken(String accessToken) {
@@ -18,6 +24,6 @@ public final class UserResponses {
     }
 
     public record Profile(String nickname, String avatarCode, String university, String major, int age,
-            String mbti, String introduction) {
+            String mbti, String introduction, String gender, String ideal) {
     }
 }

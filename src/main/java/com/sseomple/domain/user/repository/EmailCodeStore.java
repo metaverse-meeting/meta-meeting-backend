@@ -10,6 +10,9 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Repository;
 
+import com.sseomple.global.exception.BusinessException;
+import com.sseomple.global.exception.ErrorCode;
+
 import lombok.RequiredArgsConstructor;
 
 @Repository
@@ -17,32 +20,34 @@ import lombok.RequiredArgsConstructor;
 public class EmailCodeStore {
 
     public static final Duration CODE_TTL = Duration.ofMinutes(5);
-    private static final Duration RESEND_DELAY = Duration.ofSeconds(60);
+    public static final Duration RESEND_DELAY = Duration.ofSeconds(60);
     private static final int MAX_WRONG_CODES = 5;
 
     private static final RedisScript<Boolean> SAVE = RedisScript.of("""
             if not redis.call('SET', KEYS[2], ARGV[1], 'NX', 'EX', ARGV[2]) then
                 return false
             end
-            redis.call('HSET', KEYS[1], 'requestId', ARGV[1], 'codeHash', ARGV[3], 'attempts', 0)
+            redis.call('HSET', KEYS[1], 'requestId', ARGV[1], 'codeHash', ARGV[3], 'attempts', 0, 'school', ARGV[5])
             redis.call('EXPIRE', KEYS[1], ARGV[4])
             return true
             """, Boolean.class);
 
-    private static final RedisScript<Boolean> VERIFY = RedisScript.of("""
+    private static final RedisScript<String> VERIFY = RedisScript.of("""
             local stored = redis.call('HGET', KEYS[1], 'codeHash')
             if not stored then
-                return false
+                return 'EXPIRED'
             end
             if stored == ARGV[1] then
+                local school = redis.call('HGET', KEYS[1], 'school') or ''
                 redis.call('DEL', KEYS[1])
-                return true
+                return 'OK:' .. school
             end
             if redis.call('HINCRBY', KEYS[1], 'attempts', 1) >= tonumber(ARGV[2]) then
                 redis.call('DEL', KEYS[1])
+                return 'EXHAUSTED'
             end
-            return false
-            """, Boolean.class);
+            return 'INVALID'
+            """, String.class);
 
     private static final RedisScript<Long> CANCEL = RedisScript.of("""
             if redis.call('HGET', KEYS[1], 'requestId') == ARGV[1] then
@@ -56,14 +61,24 @@ public class EmailCodeStore {
 
     private final StringRedisTemplate redis;
 
-    public boolean save(String email, UUID requestId, String codeHash) {
+    public boolean save(String email, UUID requestId, String codeHash, String school) {
         return Boolean.TRUE.equals(redis.execute(SAVE, keys(email), requestId.toString(),
-                Long.toString(RESEND_DELAY.toSeconds()), codeHash, Long.toString(CODE_TTL.toSeconds())));
+                Long.toString(RESEND_DELAY.toSeconds()), codeHash, Long.toString(CODE_TTL.toSeconds()), school));
     }
 
-    public boolean verifyAndConsume(String email, String codeHash) {
-        return Boolean.TRUE.equals(redis.execute(VERIFY, List.of(keys(email).getFirst()), codeHash,
-                Integer.toString(MAX_WRONG_CODES)));
+    public String verifyAndConsume(String email, String codeHash) {
+        String result = redis.execute(VERIFY, List.of(keys(email).getFirst()), codeHash,
+                Integer.toString(MAX_WRONG_CODES));
+        if (result != null && result.startsWith("OK:")) {
+            return result.substring(3);
+        }
+        if ("EXHAUSTED".equals(result)) {
+            throw new BusinessException(ErrorCode.EMAIL_CODE_EXHAUSTED);
+        }
+        if ("EXPIRED".equals(result)) {
+            throw new BusinessException(ErrorCode.EMAIL_CODE_EXPIRED);
+        }
+        throw new BusinessException(ErrorCode.INVALID_VERIFICATION_CODE);
     }
 
     public void cancel(String email, UUID requestId) {

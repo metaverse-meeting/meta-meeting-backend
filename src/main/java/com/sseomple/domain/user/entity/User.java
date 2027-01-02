@@ -1,6 +1,7 @@
 package com.sseomple.domain.user.entity;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -22,10 +23,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "users", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_users_email", columnNames = "email"),
-        @UniqueConstraint(name = "uk_users_nickname", columnNames = "nickname")
-})
+@Table(name = "users", uniqueConstraints = @UniqueConstraint(name = "uk_users_email", columnNames = "email"))
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class User extends BaseTimeEntity {
@@ -37,7 +35,7 @@ public class User extends BaseTimeEntity {
     @Column(nullable = false, length = 254)
     private String email;
 
-    @Column(nullable = false, length = 100)
+    @Column(length = 100)
     private String passwordHash;
 
     @Column(nullable = false, length = 12)
@@ -54,8 +52,12 @@ public class User extends BaseTimeEntity {
     @Column(nullable = false, length = 16)
     private Gender gender;
 
-    @Column(nullable = false)
     private LocalDate birthDate;
+
+    private Integer reportedAge;
+
+    @Column(length = 50)
+    private String ideal;
 
     @Column(nullable = false, length = 50)
     private String major;
@@ -80,6 +82,18 @@ public class User extends BaseTimeEntity {
         updateProfile(nickname, major, mbti, introduction, avatarCode);
     }
 
+    public static User fromSchoolEmail(String email, String schoolDomain, String university, Gender gender, int age,
+            String nickname, String major, String mbti, String ideal, String avatar) {
+        User user = new User(email, null, schoolDomain, university, gender, null, nickname, major, mbti, null, avatar);
+        user.reportedAge = age;
+        user.ideal = ideal;
+        return user;
+    }
+
+    public void changeIdeal(String ideal) {
+        this.ideal = ideal;
+    }
+
     public void updateProfile(String nickname, String major, String mbti, String introduction, String avatarCode) {
         this.nickname = nickname;
         this.major = major;
@@ -89,7 +103,24 @@ public class User extends BaseTimeEntity {
     }
 
     public enum Gender {
-        FEMALE,
-        MALE
+        FEMALE("women", "woman-bob", "woman-wave", "woman-bun", "woman-straight", "woman-ponytail"),
+        MALE("men", "man-crop", "man-beanie", "man-wolf", "man-perm", "man-comma");
+
+        @Getter
+        private final String value;
+        private final List<String> avatars;
+
+        Gender(String value, String... avatars) {
+            this.value = value;
+            this.avatars = List.of(avatars);
+        }
+
+        public String defaultAvatar() {
+            return avatars.getFirst();
+        }
+
+        public boolean acceptsAvatar(String avatar) {
+            return avatars.contains(avatar);
+        }
     }
 }

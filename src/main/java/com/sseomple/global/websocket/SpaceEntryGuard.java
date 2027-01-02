@@ -11,6 +11,7 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 
@@ -47,8 +48,8 @@ public class SpaceEntryGuard implements ChannelInterceptor {
             throw new BusinessException(ErrorCode.INVALID_TOKEN);
         }
         try {
-            admissions.requireSpaceEntry(user.userId(), destination.group(1));
-            return message;
+            Long eventId = admissions.requireSpaceEntry(user.userId(), destination.group(1));
+            return MessageBuilder.fromMessage(message).setHeader("eventId", eventId).build();
         } catch (BusinessException e) {
             var reply = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
             reply.setSessionId(headers.getSessionId());

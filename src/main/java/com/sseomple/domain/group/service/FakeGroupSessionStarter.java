@@ -17,9 +17,9 @@ public class FakeGroupSessionStarter implements GroupSessionStarter {
     private final AtomicLong sequence = new AtomicLong();
 
     @Override
-    public Long startSession(Long campusId, List<Long> userIds) {
+    public Long startSession(Long eventId, Long campusId, List<Long> userIds) {
         long sessionId = sequence.incrementAndGet();
-        log.info("[가짜] 그룹 시작: campusId={}, userIds={}, sessionId={}", campusId, userIds, sessionId);
+        log.info("[가짜] 그룹 시작: eventId={}, campusId={}, userIds={}, sessionId={}", eventId, campusId, userIds, sessionId);
         return sessionId;
     }
 }
