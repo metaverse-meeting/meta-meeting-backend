@@ -50,6 +50,22 @@ COMMIT;
 
 캠퍼스 키는 `kangnam`, `khu`, `dongduk`, `inu`, `smu`, `hufs`, `erica`입니다. 실제 운영에서는 참가자마다 고유한 코드를 발급합니다. DB에는 코드 해시를 보관하며 원문은 참가자에게 전달할 때 사용합니다.
 
+### 밸런스 질문 등록
+
+초기 질문 세 개는 Flyway로 등록됩니다. 운영진은 제목과 A·B 선택지를 `balance_questions`에, 후속 질문을 `balance_question_follow_ups`에 등록합니다. 후속 질문은 `display_order`가 작은 것부터 표시합니다.
+
+```sql
+START TRANSACTION;
+INSERT INTO balance_questions (title, option_a, option_b)
+VALUES ('함께 저녁을 먹는다면?', '익숙한 단골집 가기', '처음 가보는 곳 도전하기');
+SET @question_id = LAST_INSERT_ID();
+INSERT INTO balance_question_follow_ups (question_id, display_order, prompt)
+VALUES (@question_id, 1, '다시 가고 싶은 식당은 어디인가요?');
+COMMIT;
+```
+
+새 회차에서 사용하지 않을 질문은 `selectable`을 `FALSE`로 변경합니다. 기존 회차에서 받은 질문 ID로는 내용을 계속 조회할 수 있습니다.
+
 ### 실행
 
 ```bash
@@ -132,6 +148,7 @@ src/main/java/com/sseomple/
 | 대기방에 4명이 모였을 때 | `campus` | `GroupSessionStarter.startSession(campusId, userIds)` | `group` |
 | 캠퍼스 대기방에 들어가기 전 | `campus` | `TicketService.remainingTickets(userId)` | `ticket` |
 | 그룹이 시작되어 `sessionId`를 받았을 때, 4명 각각 | `campus` | `TicketService.useTicket(userId, sessionId)` | `ticket` |
+| 그룹 회차에 쓸 질문 후보와 내용을 읽을 때 | `group` | `QuestionCatalog.selectableQuestionIds()`, `QuestionCatalog.getQuestion(questionId)` | `question` |
 | 중도 이탈로 그룹이 끝났을 때, 남은 3명 각각 | `group` | `TicketService.refundTicket(userId, sessionId)` | `ticket` |
 | 그룹 대화가 끝났을 때 (이탈 포함) | `group` | `CampusRoomReleaser.releaseRoom(campusId, sessionId)` | `campus` |
 | 1:1 대화가 끝났을 때 | `pair` | `ConnectionStarter.startDecision(pairId)` | `connection` |
