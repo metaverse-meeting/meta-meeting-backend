@@ -244,11 +244,18 @@
 | DELETE | `/campuses/{campusId}/entries/me` | 대기 취소 | G-02 |
 | GET | `/group-sessions/{sessionId}` | 현재 단계 조회, 재접속 복구 | G-04, S-03 |
 | POST | `/group-sessions/{sessionId}/voice-token` | 음성 방 입장 토큰 | G-09 |
+| GET | `/questions/{questionId}` | 회차 알림의 질문 ID로 밸런스 질문 조회 | G-05, G-07 |
 | PUT | `/group-sessions/{sessionId}/rounds/{round}/answer` | A, B 선택 | G-05 |
 | POST | `/group-sessions/{sessionId}/rounds/{round}/pass` | 먼저 말할 차례 넘기기 | G-06 |
 | PUT | `/group-sessions/{sessionId}/rounds/{round}/vote` | 다음 질문 또는 이어 가기 투표 | G-08 |
 | PUT | `/group-sessions/{sessionId}/pick` | 호감 선택 제출 | M-01 |
 | DELETE | `/group-sessions/{sessionId}/members/me` | 중도 퇴장 | S-03 |
+
+**GET /questions/{questionId} 응답**
+
+로그인이 필요합니다. 응답의 `data`는 아래 그룹 세션 응답의 `question`과 같은 형식입니다. `followUps`는 운영진이 정한 순서로 반환하며 후속 질문이 없으면 빈 배열입니다. 새 회차의 후보에서 제외한 질문도 이미 받은 ID로 다시 조회할 수 있습니다.
+
+질문 ID는 양의 정수입니다. 잘못된 ID는 `400 INVALID_INPUT`, 존재하지 않는 질문은 `404 NOT_FOUND`를 반환합니다.
 
 **POST /campuses/{campusId}/entries 응답**
 
