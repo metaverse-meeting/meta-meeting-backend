@@ -27,6 +27,8 @@ app:
   authentication:
     access-token-secret: ${ACCESS_TOKEN_SECRET:}
     secure-cookie: true
+  group:
+    intro-duration: 120s
 
 management:
   endpoints:
