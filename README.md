@@ -135,6 +135,7 @@ src/main/java/com/sseomple/
 | 중도 이탈로 그룹이 끝났을 때, 남은 3명 각각 | `group` | `TicketService.refundTicket(userId, sessionId)` | `ticket` |
 | 그룹 대화가 끝났을 때 (이탈 포함) | `group` | `CampusRoomReleaser.releaseRoom(campusId, sessionId)` | `campus` |
 | 1:1 대화가 끝났을 때 | `pair` | `ConnectionStarter.startDecision(pairId)` | `connection` |
+| 그룹 참가자의 프로필을 보여줄 때 | `group` | `UserAccounts.profiles(userIds)` | `user` |
 
 신청권은 한국 시간 자정에 3회로 갱신됩니다. `useTicket`과 `refundTicket`은 사용자와 세션 조합마다 한 번씩 처리합니다. `releaseRoom`도 같은 세션으로 여러 번 호출해도 한 번만 처리합니다.
 
